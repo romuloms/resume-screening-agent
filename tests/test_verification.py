@@ -1,0 +1,32 @@
+from screening_agent.schemas import RequirementAssessment, Status
+from screening_agent.verification import quote_is_grounded, verify_assessments
+
+
+def test_exact_and_slightly_different_quotes_are_grounded(sample_resume):
+    assert quote_is_grounded("Built FastAPI services for an internal LLM assistant", sample_resume)
+    assert quote_is_grounded("built fastapi services for an internal LLM-assistant", sample_resume)
+
+
+def test_quote_with_ellipsis_checks_each_part(sample_resume):
+    assert quote_is_grounded("Built FastAPI services ... used by 500 employees", sample_resume)
+
+
+def test_invented_quote_is_not_grounded(sample_resume):
+    assert not quote_is_grounded(
+        "Led a team of 20 engineers building Kubernetes operators", sample_resume
+    )
+
+
+def test_unsupported_claim_becomes_unverified(sample_resume):
+    claims = [
+        RequirementAssessment(
+            requirement_id="k8s",
+            status=Status.MET,
+            evidence_quote="5 years running Kubernetes in production",
+            reasoning="x",
+        ),
+        RequirementAssessment(requirement_id="go", status=Status.MISSING, reasoning="x"),
+    ]
+    k8s, go = verify_assessments(claims, sample_resume)
+    assert k8s.status == Status.UNVERIFIED and k8s.grounded is False
+    assert go.status == Status.MISSING and go.grounded is None

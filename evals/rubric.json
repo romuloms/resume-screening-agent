@@ -1,0 +1,11 @@
+[
+  {"id": "python", "description": "Strong Python software engineering skills", "priority": "must_have"},
+  {"id": "llm_apps", "description": "Experience building applications with LLMs and AI APIs", "priority": "must_have"},
+  {"id": "agent_frameworks", "description": "Familiarity with agent frameworks such as LangChain, LangGraph or LlamaIndex", "priority": "must_have"},
+  {"id": "api_framework", "description": "Experience building APIs with FastAPI or similar frameworks", "priority": "must_have"},
+  {"id": "cloud", "description": "Experience with a cloud platform (AWS, GCP or Azure)", "priority": "must_have"},
+  {"id": "years_experience", "description": "3+ years of professional software engineering experience", "priority": "must_have"},
+  {"id": "rag", "description": "Experience with retrieval-augmented generation (RAG)", "priority": "nice_to_have"},
+  {"id": "evaluation", "description": "Experience evaluating LLM or model quality", "priority": "nice_to_have"},
+  {"id": "production_ai", "description": "Shipped AI features to production", "priority": "nice_to_have"}
+]

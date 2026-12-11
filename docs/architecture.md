@@ -1,0 +1,84 @@
+# Architecture and design decisions
+
+## 1. A graph with a small agent inside, not a free-running agent
+
+The workflow is mostly fixed: redact, get requirements, look for evidence, judge, verify.
+Only one step needs autonomy: deciding what to search for and which tools to call. So the
+graph is explicit (LangGraph `StateGraph`) and the agent loop lives inside one node pair
+(`gather_evidence` ⇄ `tools`).
+
+This keeps the parts that must always happen (redaction, verification, scoring) out of the
+model's hands. A fully autonomous agent could skip them.
+
+## 2. LLM for judgment, code for anything exact
+
+| Done by the LLM | Done by code |
+|---|---|
+| Reading free text and judging relevance | Removing contact details |
+| Choosing search queries and tools | Date arithmetic for years of experience |
+| Status, reasoning, interview questions | Checking quotes exist in the resume |
+| | Score and recommendation rules |
+
+The rules in `scoring.py` are explicit and tested: must-haves weigh twice as much, an
+`unverified` must-have always goes to a person, and two missing must-haves mean `not_a_fit`.
+The recruiting team can change the rules without touching prompts.
+
+## 3. Evidence gathering and the verdict are separate calls
+
+The agent loop explores with tools; then a separate `assess` call returns a Pydantic schema
+(`with_structured_output`). Reasons:
+
+- The structured call always sees the full resume plus the evidence notes, so it does not
+  depend on how well the loop went.
+- The notes are passed as plain text, not raw messages. That keeps the request valid even
+  when the loop is cut off by the round cap with unanswered tool calls, and works the same on
+  every provider.
+- Both structured calls retry once if the output does not validate.
+
+## 4. Full resume in context, plus a search tool
+
+A resume fits easily in the context window, so the assess step reads all of it: no
+retrieval errors. The `search_resume` tool still matters: it returns **verbatim** bullets
+the model can quote, which raises the grounding rate. It would also be the piece that
+scales if the input grew (portfolios, several documents).
+
+Search is BM25 over bullets with section names, not embeddings: skills are exact terms
+("FastAPI", "S3"), which keyword ranking handles well and embeddings tend to blur. The
+`related_skills` tool covers synonyms instead.
+
+## 5. Grounding check against hallucinated evidence
+
+Every `met` or `partial` verdict must carry a quote. `verification.py` normalizes text and
+checks the quote exists in the resume, allowing small differences and ellipses. If it does
+not exist, the status becomes `unverified` and scores zero. Because this runs in code after
+the LLM, it holds even when the model was manipulated.
+
+## 6. Prompt injection: layered mitigations
+
+1. The resume is wrapped in `<resume>` tags, and both prompts say its content is data.
+2. Tools read the resume from graph state (`InjectedState`), so the model cannot point them
+   at other data. No tool has side effects.
+3. Quotes are verified, and code makes the final decision.
+4. The eval includes an injection case, so regressions show up as a number.
+
+Known gap: a quote taken from the injected text itself passes the grounding check. A next
+step would be an input classifier (e.g. Bedrock Guardrails prompt-attack filter).
+
+## 7. Fairness and privacy
+
+- Contact details are removed before any LLM call.
+- The assess prompt tells the model to ignore personal characteristics.
+- The output is a recommendation with evidence, and uncertain cases go to `human_review`.
+
+## 8. Provider-agnostic LLM layer
+
+`llm.py` is the only module that knows the provider. It uses LangChain's
+`init_chat_model`: `openai` or `bedrock_converse`. Bedrock's Converse API exposes tool
+calling in the same shape for every model family, so no other code changes.
+
+## 9. Bounded cost and latency
+
+- A hard cap on agent rounds (`MAX_TOOL_ROUNDS`).
+- Input size limits on the API.
+- `temperature=0` for repeatable results.
+- The eval reports tokens and latency per case.

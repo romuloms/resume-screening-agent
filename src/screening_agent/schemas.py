@@ -1,0 +1,66 @@
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
+
+
+class Priority(StrEnum):
+    MUST_HAVE = "must_have"
+    NICE_TO_HAVE = "nice_to_have"
+
+
+class Status(StrEnum):
+    MET = "met"
+    PARTIAL = "partial"
+    MISSING = "missing"
+    # Set by code, never by the model: the model claimed evidence that is not in the resume.
+    UNVERIFIED = "unverified"
+
+
+class Recommendation(StrEnum):
+    ADVANCE = "advance"
+    HUMAN_REVIEW = "human_review"
+    NOT_A_FIT = "not_a_fit"
+
+
+class Requirement(BaseModel):
+    id: str = Field(description="Short snake_case identifier, e.g. 'python' or 'aws'.")
+    description: str = Field(description="The requirement as stated in the job description.")
+    priority: Priority
+
+
+class RequirementList(BaseModel):
+    requirements: list[Requirement]
+
+
+class RequirementAssessment(BaseModel):
+    requirement_id: str
+    status: Status
+    evidence_quote: str | None = Field(
+        default=None,
+        description="A short verbatim quote copied from the resume that supports the status. "
+        "Null when the requirement is missing.",
+    )
+    reasoning: str = Field(description="One or two sentences explaining the status.")
+    follow_up_question: str | None = Field(
+        default=None,
+        description="Interview question to probe the requirement when partial or missing.",
+    )
+    grounded: bool | None = Field(
+        default=None,
+        description="Filled by code: whether evidence_quote was found in the resume.",
+    )
+
+
+class AssessmentList(BaseModel):
+    assessments: list[RequirementAssessment]
+
+
+class ScreeningReport(BaseModel):
+    score: float = Field(description="0-100, weighted by requirement priority.")
+    recommendation: Recommendation
+    summary: str
+    assessments: list[RequirementAssessment]
+    requirements: list[Requirement]
+    redacted_fields: int = Field(
+        description="How many contact details were removed before the LLM saw the resume."
+    )
