@@ -22,7 +22,7 @@ def test_unsupported_claim_becomes_unverified(sample_resume):
         RequirementAssessment(
             requirement_id="k8s",
             status=Status.MET,
-            evidence_quote="5 years running Kubernetes in production",
+            evidence_quotes=["5 years running Kubernetes in production"],
             reasoning="x",
         ),
         RequirementAssessment(requirement_id="go", status=Status.MISSING, reasoning="x"),
@@ -30,3 +30,23 @@ def test_unsupported_claim_becomes_unverified(sample_resume):
     k8s, go = verify_assessments(claims, sample_resume)
     assert k8s.status == Status.UNVERIFIED and k8s.grounded is False
     assert go.status == Status.MISSING and go.grounded is None
+
+
+def test_every_quote_must_be_grounded(sample_resume):
+    claim = RequirementAssessment(
+        requirement_id="years",
+        status=Status.MET,
+        evidence_quotes=["Senior Backend Engineer, Acme Corp", "Backend Engineer, Kubernetes Inc"],
+        reasoning="x",
+    )
+    assert verify_assessments([claim], sample_resume)[0].status == Status.UNVERIFIED
+
+
+def test_quotes_from_separate_lines_are_grounded_one_by_one(sample_resume):
+    claim = RequirementAssessment(
+        requirement_id="years",
+        status=Status.MET,
+        evidence_quotes=["Senior Backend Engineer, Acme Corp", "Backend Engineer, Beta Inc"],
+        reasoning="x",
+    )
+    assert verify_assessments([claim], sample_resume)[0].grounded is True

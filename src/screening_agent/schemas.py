@@ -1,4 +1,5 @@
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -32,27 +33,40 @@ class RequirementList(BaseModel):
     requirements: list[Requirement]
 
 
-class RequirementAssessment(BaseModel):
+class LLMAssessment(BaseModel):
+    """What the model is asked to fill in. Code-owned fields are deliberately absent."""
+
     requirement_id: str
-    status: Status
-    evidence_quote: str | None = Field(
-        default=None,
-        description="A short verbatim quote copied from the resume that supports the status. "
-        "Null when the requirement is missing.",
+    status: Literal["met", "partial", "missing"]
+    evidence_quotes: list[str] = Field(
+        default_factory=list,
+        max_length=4,
+        description="Up to 4 short spans (max 25 words each) copied verbatim from the resume. "
+        "Use one quote per resume line. Empty when the requirement is missing.",
     )
     reasoning: str = Field(description="One or two sentences explaining the status.")
     follow_up_question: str | None = Field(
         default=None,
         description="Interview question to probe the requirement when partial or missing.",
     )
-    grounded: bool | None = Field(
-        default=None,
-        description="Filled by code: whether evidence_quote was found in the resume.",
-    )
 
 
 class AssessmentList(BaseModel):
-    assessments: list[RequirementAssessment]
+    assessments: list[LLMAssessment]
+
+
+class RequirementAssessment(BaseModel):
+    """An assessment after code checks. This is what the API returns."""
+
+    requirement_id: str
+    status: Status
+    evidence_quotes: list[str] = Field(default_factory=list)
+    reasoning: str
+    follow_up_question: str | None = None
+    grounded: bool | None = Field(
+        default=None,
+        description="Set by code for met/partial items: whether every quote exists in the resume.",
+    )
 
 
 class ScreeningReport(BaseModel):

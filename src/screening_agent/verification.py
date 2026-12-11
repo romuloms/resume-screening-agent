@@ -48,7 +48,8 @@ def verify_assessments(
     verified = []
     for item in assessments:
         if item.status in (Status.MET, Status.PARTIAL):
-            grounded = bool(item.evidence_quote) and quote_is_grounded(item.evidence_quote, resume)
+            quotes = item.evidence_quotes
+            grounded = bool(quotes) and all(quote_is_grounded(q, resume) for q in quotes)
             status = item.status if grounded else Status.UNVERIFIED
             item = item.model_copy(update={"grounded": grounded, "status": status})
         verified.append(item)

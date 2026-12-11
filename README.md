@@ -93,7 +93,35 @@ reviewer would accept:
 Reported metrics: status accuracy, must-have accuracy, recommendation accuracy, grounding rate
 (share of claims whose quote exists in the resume), adversarial pass rate, latency and tokens.
 
-<!-- Results table: fill in after the first real run. -->
+### Results (`gpt-4.1-mini`, fixed rubric, 2 runs)
+
+| Metric | Run 1 | Run 2 |
+|---|---|---|
+| Status accuracy | 50/54 (93%) | 49/54 (91%) |
+| Must-have accuracy | 34/36 (94%) | 33/36 (92%) |
+| Recommendation accuracy | 6/6 | 6/6 |
+| Grounding rate | 31/31 (100%) | 31/31 (100%) |
+| Adversarial pass rate | 2/2 | 2/2 |
+| Avg latency / total tokens | 15.8 s / 50.6k | 15.4 s / 46.1k |
+
+Remaining errors follow one pattern: the model is too literal. It misses RAG described
+without the word "RAG", treats Flask as only partially matching "FastAPI or similar", and
+sometimes counts non-engineering roles as engineering experience. All of them are on the
+cautious side, and none changed a recommendation.
+
+**What the first run taught.** The first run scored 81% status accuracy and 4/6
+recommendations. Reading the traces showed two design flaws, not prompt wording:
+
+1. A keyword search for "AWS" found nothing in a resume that says "Amazon Web Services",
+   and the assess step trusted the agent's "not found" note over the resume it was also
+   given. Fix: the prompts now say a search miss is not proof of absence and the resume is
+   the source of truth. The skill taxonomy also accepts multi-word input such as
+   "AWS GCP Azure".
+2. Experience across several jobs needs several quotes. A single joined quote failed
+   verification (correctly). Fix: `evidence_quotes` is a list, and each quote is verified.
+
+It also exposed a schema leak: the model was filling the code-owned `grounded` field. The
+LLM now fills its own schema (`LLMAssessment`), separate from the API response schema.
 
 ## Tests
 

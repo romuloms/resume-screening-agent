@@ -120,7 +120,13 @@ def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
         )
         known_ids = {r.id for r in state["requirements"]}
         # Drop anything the model invented; missing ids are handled by the scoring rules.
-        return {"assessments": [a for a in result.assessments if a.requirement_id in known_ids]}
+        return {
+            "assessments": [
+                RequirementAssessment(**a.model_dump())
+                for a in result.assessments
+                if a.requirement_id in known_ids
+            ]
+        }
 
     def verify_and_score(state: ScreeningState) -> dict:
         requirements = state["requirements"]

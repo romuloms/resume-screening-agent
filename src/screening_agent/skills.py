@@ -12,6 +12,14 @@ RELATED_SKILLS: dict[str, list[str]] = {
         "ecs",
         "sagemaker",
     ],
+    "cloud": [
+        "aws",
+        "amazon web services",
+        "gcp",
+        "google cloud",
+        "azure",
+        "microsoft azure",
+    ],
     "gcp": ["google cloud", "bigquery", "vertex ai", "cloud run", "gke"],
     "azure": ["microsoft azure", "azure openai", "azure ml", "azure functions", "aks"],
     "llm": [
@@ -60,6 +68,10 @@ def related_skills(skill: str) -> list[str]:
     key = skill.strip().lower()
     if key in RELATED_SKILLS:
         return RELATED_SKILLS[key]
+    words = key.replace(",", " ").split()
+    if len(words) > 1:
+        # Models often pass several skills at once ("AWS GCP Azure"): merge each lookup.
+        return sorted({r for word in words for r in related_skills(word)} - set(words))
     # Reverse lookup: "s3" -> ["aws"], plus the siblings under that parent.
     parents = [parent for parent, children in RELATED_SKILLS.items() if key in children]
     return sorted(

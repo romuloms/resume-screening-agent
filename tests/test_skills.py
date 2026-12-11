@@ -11,3 +11,9 @@ def test_child_skill_points_back_to_parent():
 
 def test_unknown_skill_returns_empty():
     assert related_skills("cobol") == []
+
+
+def test_multi_word_input_merges_lookups():
+    related = related_skills("AWS GCP Azure cloud")
+    assert "amazon web services" in related and "bigquery" in related
+    assert "aws" not in related  # terms already in the input are not repeated

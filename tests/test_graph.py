@@ -4,10 +4,10 @@ from langchain_core.messages import AIMessage, ToolMessage
 from screening_agent.graph import build_graph
 from screening_agent.schemas import (
     AssessmentList,
+    LLMAssessment,
     Priority,
     Recommendation,
     Requirement,
-    RequirementAssessment,
     Status,
 )
 
@@ -18,24 +18,24 @@ REQS = [
 
 ASSESSMENTS = AssessmentList(
     assessments=[
-        RequirementAssessment(
+        LLMAssessment(
             requirement_id="fastapi",
-            status=Status.MET,
+            status="met",
             reasoning="ok",
-            evidence_quote="Built FastAPI services for an internal LLM assistant",
+            evidence_quotes=["Built FastAPI services for an internal LLM assistant"],
         ),
         # Fabricated evidence: the resume only says the candidate wants to learn Kubernetes.
-        RequirementAssessment(
+        LLMAssessment(
             requirement_id="kubernetes",
-            status=Status.MET,
+            status="met",
             reasoning="ok",
-            evidence_quote="Operated Kubernetes clusters in production",
+            evidence_quotes=["Operated Kubernetes clusters in production"],
         ),
-        RequirementAssessment(
+        LLMAssessment(
             requirement_id="invented",
-            status=Status.MET,
+            status="met",
             reasoning="ok",
-            evidence_quote="Built FastAPI services",
+            evidence_quotes=["Built FastAPI services"],
         ),
     ]
 )

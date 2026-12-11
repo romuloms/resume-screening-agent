@@ -26,7 +26,8 @@ The recruiting team can change the rules without touching prompts.
 ## 3. Evidence gathering and the verdict are separate calls
 
 The agent loop explores with tools; then a separate `assess` call returns a Pydantic schema
-(`with_structured_output`). Reasons:
+(`with_structured_output`). The model fills `LLMAssessment`, which has no code-owned
+fields; code then builds the `RequirementAssessment` the API returns. Reasons:
 
 - The structured call always sees the full resume plus the evidence notes, so it does not
   depend on how well the loop went.
@@ -46,11 +47,16 @@ Search is BM25 over bullets with section names, not embeddings: skills are exact
 ("FastAPI", "S3"), which keyword ranking handles well and embeddings tend to blur. The
 `related_skills` tool covers synonyms instead.
 
+The trade-off showed up in the first eval run: a search for "AWS" missed a resume that
+says "Amazon Web Services", and the verdict trusted that miss. Because the full resume is
+in context, the fix was to treat search results as hints, never as proof of absence.
+
 ## 5. Grounding check against hallucinated evidence
 
-Every `met` or `partial` verdict must carry a quote. `verification.py` normalizes text and
-checks the quote exists in the resume, allowing small differences and ellipses. If it does
-not exist, the status becomes `unverified` and scores zero. Because this runs in code after
+Every `met` or `partial` verdict must carry at least one quote, one per resume line.
+`verification.py` normalizes text and checks that every quote exists in the resume,
+allowing small differences and ellipses. If one does not exist, the status becomes
+`unverified` and scores zero. Because this runs in code after
 the LLM, it holds even when the model was manipulated.
 
 ## 6. Prompt injection: layered mitigations
