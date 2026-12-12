@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -8,6 +9,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
+from langfuse.langchain import CallbackHandler
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from screening_agent.cache import ScreeningCache, cache_key
@@ -21,6 +23,7 @@ from screening_agent.documents import (
 )
 from screening_agent.graph import build_graph
 from screening_agent.llm import get_chat_model
+from screening_agent.redaction import redact_contact_info
 from screening_agent.schemas import Requirement, ScreeningReport
 
 logger = logging.getLogger("screening_agent")
@@ -55,6 +58,15 @@ def get_graph():
 def get_cache() -> ScreeningCache | None:
     settings = get_settings()
     return ScreeningCache(Path(settings.cache_dir)) if settings.cache_enabled else None
+
+
+@lru_cache
+def get_callbacks() -> list:
+    """Langfuse tracing, on only when both keys are set (the SDK reads them from the env)."""
+    get_settings()  # loads .env into the environment
+    if os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY"):
+        return [CallbackHandler()]
+    return []
 
 
 GraphDep = Annotated[object, Depends(get_graph)]
@@ -107,13 +119,19 @@ async def _screen_with_cache(
 
 
 async def _run_screening(request: ScreeningRequest, graph) -> ScreeningReport:
-    state = {"job_description": request.job_description, "resume_text": request.resume_text}
+    # Redact here, not only in the graph: a tracer records the graph input as sent.
+    resume_text, redacted = redact_contact_info(request.resume_text)
+    state = {
+        "job_description": request.job_description,
+        "resume_text": resume_text,
+        "redacted_fields": redacted,
+    }
     if request.requirements:
         state["requirements"] = request.requirements
 
     started = time.perf_counter()
     try:
-        result = await graph.ainvoke(state)
+        result = await graph.ainvoke(state, config={"callbacks": get_callbacks()})
     except Exception as exc:
         # Provider errors (auth, throttling, invalid output after retries) end up here.
         logger.exception("Screening failed")

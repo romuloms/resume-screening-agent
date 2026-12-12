@@ -117,6 +117,23 @@ as a file with `-F requirements=@evals/rubric.json`, or as the `requirements` fi
 
 Interactive API docs: http://localhost:8000/docs
 
+## Optional: tracing with Langfuse
+
+Each screening can be sent to [Langfuse](https://langfuse.com) as one trace: every LLM call
+(extract, the evidence loop, assess), every tool call, tokens, cost and latency per step.
+It is off by default. To turn it on, create a project in Langfuse and fill in `.env`:
+
+```bash
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_SECRET_KEY=sk-lf-...
+LANGFUSE_BASE_URL=https://cloud.langfuse.com   # or https://us.cloud.langfuse.com
+```
+
+Restart the API and run a screening; the trace shows up in the project after a few seconds.
+Contact details are removed before the graph runs, so they never reach Langfuse. If Langfuse
+is down, spans are dropped in the background and the screening still succeeds. A cache hit
+makes no LLM call, so it produces no trace.
+
 ## Using AWS Bedrock
 
 ```bash

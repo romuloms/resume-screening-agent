@@ -73,9 +73,10 @@ def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
     def redact(state: ScreeningState) -> dict:
         text, count = redact_contact_info(state["resume_text"])
         # Overwrite the original so no later step (or the LLM) sees contact details.
+        # The API redacts before invoking (so tracing never sees them); keep its count.
         return {
             "resume_text": text,
-            "redacted_fields": count,
+            "redacted_fields": state.get("redacted_fields", 0) + count,
             "language": detect_language(state["job_description"]),
         }
 

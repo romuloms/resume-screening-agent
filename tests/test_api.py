@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from screening_agent.api import app, get_cache, get_graph
+from screening_agent.api import app, get_cache, get_callbacks, get_graph
 from screening_agent.cache import ScreeningCache
 from screening_agent.schemas import Recommendation, ScreeningReport
 
@@ -18,7 +18,7 @@ class FakeGraph:
         self.last_state = None
         self.calls = 0
 
-    async def ainvoke(self, state):
+    async def ainvoke(self, state, config=None):
         self.last_state = state
         self.calls += 1
         if self.error:
@@ -181,3 +181,27 @@ def test_json_endpoint_is_cached_without_file_names(client_with, tmp_path):
     assert graph.calls == 1
     [path] = tmp_path.glob("*.json")
     assert json.loads(path.read_text())["resume_file"] is None
+
+
+def test_contact_details_are_redacted_before_the_graph(client_with):
+    # Whatever traces the graph input (Langfuse) must never see contact details.
+    graph = FakeGraph()
+    resume = LONG_RESUME + " Contact: jane@example.com, +1 (555) 123-4567."
+    response = client_with(graph).post(
+        "/screenings", json={"job_description": LONG_JD, "resume_text": resume}
+    )
+    assert response.status_code == 200
+    assert "jane@example.com" not in graph.last_state["resume_text"]
+    assert "[EMAIL]" in graph.last_state["resume_text"]
+    assert graph.last_state["redacted_fields"] == 2
+
+
+def test_tracing_is_off_without_langfuse_keys(monkeypatch):
+    monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
+    monkeypatch.setattr("screening_agent.api.get_settings", lambda: None)  # skip .env
+    get_callbacks.cache_clear()
+    try:
+        assert get_callbacks() == []
+    finally:
+        get_callbacks.cache_clear()

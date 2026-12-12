@@ -80,7 +80,7 @@ step would be an input classifier (e.g. Bedrock Guardrails prompt-attack filter)
 
 ## 7. Fairness and privacy
 
-- Contact details are removed before any LLM call.
+- Contact details are removed before any LLM call, and before the graph runs at all (see 14).
 - The assess prompt tells the model to ignore personal characteristics.
 - The output is a recommendation with evidence, and uncertain cases go to `human_review`.
 
@@ -148,3 +148,18 @@ identical request.
   logged without failing a screening that already succeeded.
 - The `X-Cache` header reports `HIT` or `MISS` without changing the response schema.
 
+## 14. Tracing with Langfuse
+
+Logs say a screening failed; a trace says which step, with which input, at what cost.
+The API passes a Langfuse `CallbackHandler` to `graph.ainvoke`, so every node, LLM call and
+tool call becomes one span of the same trace, with no change to the graph itself.
+
+- Off unless both keys are set: the project runs with no account, and tests never send data.
+- A tracer records the graph input as it is sent, before any node runs. So the API redacts
+  contact details before invoking the graph, not only in the `redact` node. The node still
+  runs (and keeps the count) so the eval and other callers of the graph stay safe too.
+- Export is batched in a background thread. A Langfuse outage drops spans; it never fails or
+  slows a screening.
+- What still leaves the machine: the redacted resume, the job description and the model
+  outputs. Names are not redacted (see 7). For real candidate data, self-host Langfuse or
+  keep tracing off.
