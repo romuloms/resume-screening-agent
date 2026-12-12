@@ -46,6 +46,18 @@ cp .env.example .env   # then set OPENAI_API_KEY, or configure Bedrock (below)
 uv run uvicorn screening_agent.api:app --reload
 ```
 
+The easiest way is to upload files: the job description as a `.txt` and the resume as a
+PDF. The text is extracted on the server and the contact details are removed before anything
+reaches the LLM.
+
+```bash
+curl -s localhost:8000/screenings/files \
+  -F job_description=@examples/job_description.txt \
+  -F resume=@examples/resume.pdf | jq
+```
+
+Plain text also works, sent as JSON:
+
 ```bash
 curl -s localhost:8000/screenings -H 'content-type: application/json' -d @- <<'EOF' | jq
 {
@@ -54,6 +66,30 @@ curl -s localhost:8000/screenings -H 'content-type: application/json' -d @- <<'E
 }
 EOF
 ```
+
+### Optional: your own rubric (`requirements`)
+
+By default the agent reads the job description and writes the list of requirements itself
+(the "extract requirements" step). You can send that list instead, and the step is skipped:
+
+```json
+[
+  {"id": "python", "description": "Strong Python software engineering skills", "priority": "must_have"},
+  {"id": "rag", "description": "Experience with retrieval-augmented generation", "priority": "nice_to_have"}
+]
+```
+
+Use it when every candidate for a job must be judged against the same list, or when the
+recruiter wants to decide what counts as a must-have. `priority` sets the weight in the score
+(must-have 2, nice-to-have 1) and whether a gap blocks the `advance` recommendation. Send it
+as a file with `-F requirements=@evals/rubric.json`, or as the `requirements` field in JSON.
+
+| Upload problem | Response |
+|---|---|
+| Resume is not a PDF (checked by its bytes, not by its name) | 415 |
+| PDF over 5 MB or text file over 100 KB | 413 |
+| PDF with a password, more than 10 pages, or no text layer (a scanned image) | 422 |
+| Rubric that is not valid JSON or does not match the schema | 422 |
 
 Interactive API docs: http://localhost:8000/docs
 
@@ -131,7 +167,8 @@ uv run ruff check .
 ```
 
 The tests cover the deterministic parts (redaction, search, date math, grounding, scoring),
-the full graph with real tools and a scripted model, the loop cap and the API contract.
+the full graph with real tools and a scripted model, the loop cap, the API contract and
+file handling (broken, encrypted, scanned and oversized files).
 
 ## Limitations and next steps
 
@@ -140,5 +177,7 @@ the full graph with real tools and a scripted model, the loop cap and the API co
 - Redaction is regex-based and does not remove names or addresses.
 - Six cases are enough to catch regressions while developing, not to measure accuracy with
   confidence. Next: more cases, several runs per case and LangSmith tracing.
-- Next features: PDF upload, Bedrock Guardrails as an input filter, and ranking several
+- PDF text extraction loses the layout: in two-column resumes, dates can end up far from
+  their job titles. Scanned PDFs (images) are rejected, since reading them needs OCR.
+- Next features: Bedrock Guardrails as an input filter, and ranking several
   candidates for the same job.

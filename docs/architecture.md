@@ -85,6 +85,26 @@ calling in the same shape for every model family, so no other code changes.
 ## 9. Bounded cost and latency
 
 - A hard cap on agent rounds (`MAX_TOOL_ROUNDS`).
-- Input size limits on the API.
+- Input size limits on the API, for both text and uploaded files.
 - `temperature=0` for repeatable results.
 - The eval reports tokens and latency per case.
+
+## 10. File uploads are untrusted input
+
+The `/screenings/files` endpoint takes a `.txt` job description and a PDF resume and turns
+them into text before the graph runs, so the graph and the evaluation suite stay the same.
+
+- Each file is checked by its bytes, never by its name or `Content-Type`: a PDF must start
+  with `%PDF-`, and a text file must not contain NUL bytes. The client controls the name and
+  the header.
+- The server reads at most one byte past each size limit, so an oversized file is rejected
+  without being loaded in full. A page limit bounds parsing time on hostile PDFs.
+- PDF parsing is CPU-bound, so it runs in a thread pool and does not block the event loop.
+- A PDF with no text layer (a scanned image) is rejected with a clear message. Screened as an
+  empty resume, it would mark the candidate as missing everything without anyone noticing.
+- Text from a PDF comes with hard line wraps. The grounding check already ignores
+  whitespace, so quotes that span two lines still verify. Words split by a hyphen at the end
+  of a line are joined back.
+- Validation errors never echo the input back, so the resume text does not show up in error
+  responses.
+
