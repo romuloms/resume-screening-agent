@@ -2,13 +2,15 @@ import json
 import logging
 import time
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
+from screening_agent.cache import ScreeningCache, cache_key
 from screening_agent.config import get_settings
 from screening_agent.documents import (
     MAX_PDF_BYTES,
@@ -47,6 +49,61 @@ class ScreeningRequest(BaseModel):
 def get_graph():
     settings = get_settings()
     return build_graph(get_chat_model(settings), max_tool_rounds=settings.max_tool_rounds)
+
+
+@lru_cache
+def get_cache() -> ScreeningCache | None:
+    settings = get_settings()
+    return ScreeningCache(Path(settings.cache_dir)) if settings.cache_enabled else None
+
+
+GraphDep = Annotated[object, Depends(get_graph)]
+CacheDep = Annotated[ScreeningCache | None, Depends(get_cache)]
+RefreshQuery = Annotated[
+    bool, Query(description="Ignore a cached result and run the screening again.")
+]
+
+
+async def _screen_with_cache(
+    request: ScreeningRequest,
+    graph,
+    cache: ScreeningCache | None,
+    response: Response,
+    *,
+    refresh: bool,
+    files: dict[str, str | None],
+) -> ScreeningReport:
+    """Return a cached report for the same inputs, or run the graph and store the result."""
+    if cache is None:
+        return await _run_screening(request, graph)
+
+    settings = get_settings()
+    key = cache_key(
+        request.job_description,
+        request.resume_text,
+        request.requirements,
+        settings.llm_provider,
+        settings.llm_model,
+    )
+    if not refresh and (cached := cache.get(key)) is not None:
+        response.headers["X-Cache"] = "HIT"
+        logger.info("cache hit %s: no LLM call", key)
+        return cached
+
+    report = await _run_screening(request, graph)  # failures raise and are never cached
+    try:
+        cache.put(
+            key,
+            report,
+            **files,
+            provider=settings.llm_provider,
+            model=settings.llm_model,
+        )
+    except OSError:
+        # The screening succeeded: a full disk or a permission problem should not fail it.
+        logger.exception("Could not write the cache file")
+    response.headers["X-Cache"] = "MISS"
+    return report
 
 
 async def _run_screening(request: ScreeningRequest, graph) -> ScreeningReport:
@@ -93,15 +150,24 @@ def health() -> dict:
 
 @app.post("/screenings", response_model=ScreeningReport)
 async def create_screening(
-    request: ScreeningRequest, graph: Annotated[object, Depends(get_graph)]
+    request: ScreeningRequest,
+    graph: GraphDep,
+    cache: CacheDep,
+    response: Response,
+    refresh: RefreshQuery = False,
 ) -> ScreeningReport:
-    """Screen plain text sent as JSON (used by scripts and the evaluation suite)."""
-    return await _run_screening(request, graph)
+    """Screen plain text sent as JSON."""
+    no_files = {"job_description_file": None, "resume_file": None, "requirements_file": None}
+    return await _screen_with_cache(
+        request, graph, cache, response, refresh=refresh, files=no_files
+    )
 
 
 @app.post("/screenings/files", response_model=ScreeningReport)
 async def create_screening_from_files(
-    graph: Annotated[object, Depends(get_graph)],
+    graph: GraphDep,
+    cache: CacheDep,
+    response: Response,
     job_description: Annotated[
         UploadFile, File(description="Job description as a plain text file (.txt).")
     ],
@@ -110,6 +176,7 @@ async def create_screening_from_files(
         UploadFile | None,
         File(description="Optional rubric: a JSON file with a list of requirements."),
     ] = None,
+    refresh: RefreshQuery = False,
 ) -> ScreeningReport:
     """Screen uploaded files: the text is extracted here, then the same graph runs."""
     try:
@@ -134,4 +201,9 @@ async def create_screening_from_files(
         )
     except ValidationError as exc:
         raise _validation_error(exc) from exc
-    return await _run_screening(request, graph)
+    files = {
+        "job_description_file": job_description.filename,
+        "resume_file": resume.filename,
+        "requirements_file": requirements.filename if requirements else None,
+    }
+    return await _screen_with_cache(request, graph, cache, response, refresh=refresh, files=files)

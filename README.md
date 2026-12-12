@@ -67,6 +67,30 @@ curl -s localhost:8000/screenings -H 'content-type: application/json' -d @- <<'E
 EOF
 ```
 
+### Local cache: the same inputs are screened only once
+
+Every result is saved as a JSON file in `cache/` (ignored by git). When the same resume,
+job description and rubric come in again with the same model, the saved report is returned
+without calling the LLM. The `X-Cache` response header says `HIT` or `MISS`. Add
+`?refresh=true` to run the screening again anyway.
+
+```json
+{
+  "job_description_file": "job_description.txt",
+  "resume_file": "resume.pdf",
+  "requirements_file": null,
+  "created_at": "2026-12-12T14:48:58+00:00",
+  "provider": "openai",
+  "model": "gpt-4.1-mini",
+  "cache_key": "da950b514a35f539",
+  "report": { "score": 100.0, "recommendation": "advance", "...": "..." }
+}
+```
+
+The key is a hash of the extracted text, not of the file: renaming a file or exporting the
+same resume again still hits the cache. Changing the model, the rubric or any prompt gives
+a new key, so an outdated answer is never returned. Turn it off with `CACHE_ENABLED=false`.
+
 ### Optional: your own rubric (`requirements`)
 
 By default the agent reads the job description and writes the list of requirements itself
@@ -179,6 +203,8 @@ file handling (broken, encrypted, scanned and oversized files).
 - Grounding proves a quote exists, not that it supports the verdict. A quote taken from an
   injected instruction would still pass; the eval tracks this case.
 - Redaction is regex-based and does not remove names or addresses.
+- The cache keeps reports and file names on disk. File names often carry the
+  candidate's name: clean `cache/` when a hiring process ends.
 - Six cases are enough to catch regressions while developing, not to measure accuracy with
   confidence. Next: more cases, several runs per case and LangSmith tracing.
 - PDF text extraction loses the layout: in two-column resumes, dates can end up far from

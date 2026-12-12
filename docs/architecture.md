@@ -128,3 +128,23 @@ The report language comes from the job description, detected in code with a stop
 (Portuguese or English). The model writes its reasoning and follow-up questions in that
 language; the summary is built in code from fixed templates. Quotes are never translated,
 because they must match the resume to pass the grounding check.
+
+## 13. Local result cache
+
+Screening the same resume for the same job twice costs tokens and can give a slightly
+different answer. `cache.py` stores each report as a JSON file and returns it on the next
+identical request.
+
+- The key hashes what changes the result: the extracted text of both documents (whitespace
+  normalized), the rubric, provider, model, the prompts and a manual `CACHE_VERSION`. Hashing
+  the prompts means editing one invalidates old results automatically; `CACHE_VERSION` covers
+  code changes such as scoring rules.
+- The key uses the text, not the file bytes: the same resume renamed or exported again still
+  hits, and two different files never share a result.
+- Upload file names are stored as data, never trusted as paths: the file name on disk keeps
+  only safe characters from the base name, so `../../etc/passwd` cannot escape the folder.
+- Files are written to a temporary file and renamed, so a crash never leaves half a JSON.
+  A broken file counts as a miss. Failed screenings are never cached, and a write error is
+  logged without failing a screening that already succeeded.
+- The `X-Cache` header reports `HIT` or `MISS` without changing the response schema.
+

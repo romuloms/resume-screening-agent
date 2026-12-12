@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from screening_agent.api import app, get_graph
+from screening_agent.api import app, get_cache, get_graph
+from screening_agent.cache import ScreeningCache
 from screening_agent.schemas import Recommendation, ScreeningReport
 
 LONG_JD = "We are hiring a backend engineer with Python, FastAPI and AWS experience. " * 2
@@ -15,9 +16,11 @@ class FakeGraph:
     def __init__(self, error=None):
         self.error = error
         self.last_state = None
+        self.calls = 0
 
     async def ainvoke(self, state):
         self.last_state = state
+        self.calls += 1
         if self.error:
             raise self.error
         return {
@@ -34,8 +37,10 @@ class FakeGraph:
 
 @pytest.fixture
 def client_with():
-    def make(graph):
+    def make(graph, cache=None):
+        # No cache unless a test asks for one, so tests never write to the real cache folder.
         app.dependency_overrides[get_graph] = lambda: graph
+        app.dependency_overrides[get_cache] = lambda: cache
         return TestClient(app)
 
     yield make
@@ -131,3 +136,48 @@ def test_upload_requires_both_files(client_with):
     del files["resume"]
     response = client_with(FakeGraph()).post("/screenings/files", files=files)
     assert response.status_code == 422
+
+
+def test_same_files_are_screened_once(client_with, tmp_path):
+    graph = FakeGraph()
+    client = client_with(graph, ScreeningCache(tmp_path))
+    first = client.post("/screenings/files", files=_files())
+    second = client.post("/screenings/files", files=_files())
+    assert graph.calls == 1
+    assert first.headers["X-Cache"] == "MISS" and second.headers["X-Cache"] == "HIT"
+    assert first.json() == second.json()
+
+
+def test_cache_file_starts_with_source_file_names(client_with, tmp_path):
+    client_with(FakeGraph(), ScreeningCache(tmp_path)).post("/screenings/files", files=_files())
+    [path] = tmp_path.glob("*.json")
+    document = json.loads(path.read_text())
+    assert list(document)[:3] == ["job_description_file", "resume_file", "requirements_file"]
+    assert document["job_description_file"] == "job.txt"
+    assert document["resume_file"] == "resume.pdf"
+    assert path.name.startswith("resume__job__")
+
+
+def test_refresh_runs_again(client_with, tmp_path):
+    graph = FakeGraph()
+    client = client_with(graph, ScreeningCache(tmp_path))
+    client.post("/screenings/files", files=_files())
+    response = client.post("/screenings/files?refresh=true", files=_files())
+    assert graph.calls == 2 and response.headers["X-Cache"] == "MISS"
+
+
+def test_failed_screening_is_not_cached(client_with, tmp_path):
+    client = client_with(FakeGraph(error=RuntimeError("boom")), ScreeningCache(tmp_path))
+    client.post("/screenings/files", files=_files())
+    assert list(tmp_path.glob("*.json")) == []
+
+
+def test_json_endpoint_is_cached_without_file_names(client_with, tmp_path):
+    graph = FakeGraph()
+    client = client_with(graph, ScreeningCache(tmp_path))
+    body = {"job_description": LONG_JD, "resume_text": LONG_RESUME}
+    client.post("/screenings", json=body)
+    client.post("/screenings", json=body)
+    assert graph.calls == 1
+    [path] = tmp_path.glob("*.json")
+    assert json.loads(path.read_text())["resume_file"] is None

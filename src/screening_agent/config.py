@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-4.1-mini"
     aws_region: str = "us-east-1"
     max_tool_rounds: int = 6
+    # Local cache of results (one JSON per screening). The folder is ignored by git.
+    cache_enabled: bool = True
+    cache_dir: str = "cache"
 
 
 @lru_cache
