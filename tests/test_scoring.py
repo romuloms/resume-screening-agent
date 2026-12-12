@@ -5,7 +5,7 @@ from screening_agent.schemas import (
     RequirementAssessment,
     Status,
 )
-from screening_agent.scoring import compute_score, recommend
+from screening_agent.scoring import compute_score, recommend, summarize
 
 REQS = [
     Requirement(id="python", description="Python", priority=Priority.MUST_HAVE),
@@ -43,3 +43,21 @@ def test_unverified_must_have_forces_human_review():
 
 def test_missing_assessment_forces_human_review():
     assert recommend(REQS, [_a("python", Status.MET)], 100.0) == Recommendation.HUMAN_REVIEW
+
+
+def test_summary_follows_the_job_language():
+    reqs = [Requirement(id="py", description="Python", priority=Priority.MUST_HAVE)]
+    items = [
+        RequirementAssessment(
+            requirement_id="py",
+            status=Status.MET,
+            evidence_quotes=["Python"],
+            rejected_quotes=["Python since 2010"],
+            reasoning="x",
+        )
+    ]
+    pt = summarize(reqs, items, 100.0, Recommendation.ADVANCE, "pt")
+    en = summarize(reqs, items, 100.0, Recommendation.ADVANCE, "en")
+    assert pt.startswith("Nota 100/100, 1 de 1 requisitos") and "avançar" in pt
+    assert "1 citação(ões) não encontrada(s)" in pt
+    assert en.startswith("Score 100/100, 1 of 1 must-have") and "discarded" in en

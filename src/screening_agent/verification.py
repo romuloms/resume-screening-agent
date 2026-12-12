@@ -45,12 +45,25 @@ def quote_is_grounded(quote: str, resume: str) -> bool:
 def verify_assessments(
     assessments: list[RequirementAssessment], resume: str
 ) -> list[RequirementAssessment]:
+    """Keep the quotes found in the resume and move the others to `rejected_quotes`.
+
+    A rejected quote never counts as evidence, but it does not cancel the real quotes next
+    to it: a claim only becomes UNVERIFIED when none of its quotes is in the resume.
+    """
     verified = []
     for item in assessments:
         if item.status in (Status.MET, Status.PARTIAL):
-            quotes = item.evidence_quotes
-            grounded = bool(quotes) and all(quote_is_grounded(q, resume) for q in quotes)
-            status = item.status if grounded else Status.UNVERIFIED
-            item = item.model_copy(update={"grounded": grounded, "status": status})
+            kept, rejected = [], []
+            for quote in item.evidence_quotes:
+                (kept if quote_is_grounded(quote, resume) else rejected).append(quote)
+            grounded = bool(kept)
+            item = item.model_copy(
+                update={
+                    "evidence_quotes": kept,
+                    "rejected_quotes": rejected,
+                    "grounded": grounded,
+                    "status": item.status if grounded else Status.UNVERIFIED,
+                }
+            )
         verified.append(item)
     return verified

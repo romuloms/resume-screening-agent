@@ -54,10 +54,18 @@ in context, the fix was to treat search results as hints, never as proof of abse
 ## 5. Grounding check against hallucinated evidence
 
 Every `met` or `partial` verdict must carry at least one quote, one per resume line.
-`verification.py` normalizes text and checks that every quote exists in the resume,
-allowing small differences and ellipses. If one does not exist, the status becomes
-`unverified` and scores zero. Because this runs in code after
-the LLM, it holds even when the model was manipulated.
+`verification.py` normalizes text and checks each quote against the resume, allowing small
+differences and ellipses. Quotes that do not exist move to `rejected_quotes` and never count
+as evidence. The verdict stands if at least one real quote remains; with none left, the
+status becomes `unverified` and scores zero. Because this runs in code after the LLM, it
+holds even when the model was manipulated.
+
+The first version was all-or-nothing: one bad quote cancelled the whole requirement. On a
+real resume this caused a false negative. The model rewrote one skills line (invented a
+"Skills:" label and changed the order), and that single quote turned a must-have with three
+valid quotes into `unverified`, forcing human review. Dropping only the bad quote keeps the
+guarantee (invented text is never evidence) without punishing the real evidence next to it,
+and `rejected_quotes` keeps the model's mistake visible for auditing.
 
 ## 6. Prompt injection: layered mitigations
 
@@ -108,3 +116,15 @@ them into text before the graph runs, so the graph and the evaluation suite stay
 - Validation errors never echo the input back, so the resume text does not show up in error
   responses.
 
+## 11. What the requirement extraction leaves out
+
+Soft skills and personality traits (communication, problem-solving, mindset) are not
+extracted as requirements. A resume cannot prove them, so as must-haves they only lowered
+the score of every candidate. They belong in the interview.
+
+## 12. Report language
+
+The report language comes from the job description, detected in code with a stopword count
+(Portuguese or English). The model writes its reasoning and follow-up questions in that
+language; the summary is built in code from fixed templates. Quotes are never translated,
+because they must match the resume to pass the grounding check.

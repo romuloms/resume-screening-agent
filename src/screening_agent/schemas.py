@@ -65,7 +65,13 @@ class RequirementAssessment(BaseModel):
     follow_up_question: str | None = None
     grounded: bool | None = Field(
         default=None,
-        description="Set by code for met/partial items: whether every quote exists in the resume.",
+        description="Set by code for met/partial items: whether at least one quote exists in "
+        "the resume. Quotes that do not exist are moved to rejected_quotes.",
+    )
+    rejected_quotes: list[str] = Field(
+        default_factory=list,
+        description="Set by code: quotes the model cited that are not in the resume. They are "
+        "never used as evidence and are kept here for auditing.",
     )
 
 

@@ -18,6 +18,7 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 
 from screening_agent import prompts
+from screening_agent.language import LANGUAGE_NAMES, Language, detect_language
 from screening_agent.redaction import redact_contact_info
 from screening_agent.schemas import (
     AssessmentList,
@@ -38,6 +39,7 @@ class ScreeningState(TypedDict):
     resume_text: str
     requirements: list[Requirement]
     redacted_fields: int
+    language: Language  # report language, taken from the job description
     messages: Annotated[list[AnyMessage], add_messages]  # appended, not replaced
     agent_turns: int
     assessments: list[RequirementAssessment]
@@ -71,7 +73,11 @@ def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
     def redact(state: ScreeningState) -> dict:
         text, count = redact_contact_info(state["resume_text"])
         # Overwrite the original so no later step (or the LLM) sees contact details.
-        return {"resume_text": text, "redacted_fields": count}
+        return {
+            "resume_text": text,
+            "redacted_fields": count,
+            "language": detect_language(state["job_description"]),
+        }
 
     def extract_requirements(state: ScreeningState) -> dict:
         result = extractor.invoke(
@@ -114,7 +120,8 @@ def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
                 HumanMessage(
                     f"Requirements:\n{_requirements_json(state['requirements'])}\n\n"
                     f"<resume>\n{state['resume_text']}\n</resume>\n\n"
-                    f"Evidence notes:\n{_evidence_notes(state.get('messages', []))}"
+                    f"Evidence notes:\n{_evidence_notes(state.get('messages', []))}\n\n"
+                    f"Output language: {LANGUAGE_NAMES[state.get('language', 'en')]}"
                 ),
             ]
         )
@@ -136,7 +143,9 @@ def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
         report = ScreeningReport(
             score=score,
             recommendation=recommendation,
-            summary=summarize(requirements, assessments, score, recommendation),
+            summary=summarize(
+                requirements, assessments, score, recommendation, state.get("language", "en")
+            ),
             assessments=assessments,
             requirements=requirements,
             redacted_fields=state.get("redacted_fields", 0),

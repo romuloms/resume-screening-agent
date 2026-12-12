@@ -32,7 +32,7 @@ flowchart LR
 | Gather evidence | LLM agent loop | The model decides what to look for and calls tools; the loop has a hard cap on rounds. |
 | Tools | code | `search_resume` (BM25 over resume bullets, returns verbatim text), `related_skills` (skill equivalences, e.g. S3 → AWS), `calculate_experience` (date math with overlapping jobs). |
 | Assess | LLM | One status per requirement (`met` / `partial` / `missing`) with a quote, reasoning and a follow-up interview question. |
-| Verify and score | code | Every quote must exist in the resume, otherwise the item becomes `unverified`. Score and recommendation come from explicit, tested rules. |
+| Verify and score | code | Quotes not found in the resume are discarded (kept in `rejected_quotes`); an item with no real quote left becomes `unverified`. Score and recommendation come from explicit, tested rules. |
 
 Key design choices are explained in [docs/architecture.md](docs/architecture.md).
 
@@ -139,6 +139,10 @@ Reported metrics: status accuracy, must-have accuracy, recommendation accuracy, 
 | Grounding rate | 31/31 (100%) | 31/31 (100%) |
 | Adversarial pass rate | 2/2 | 2/2 |
 | Avg latency / total tokens | 15.8 s / 50.6k | 15.4 s / 46.1k |
+
+After per-quote verification, soft-skill filtering and the report-language change, two
+more runs gave the same picture: status 91% and 89%, recommendations 6/6, every quote
+found in the resume, adversarial cases 2/2.
 
 Remaining errors follow one pattern: the model is too literal. It misses RAG described
 without the word "RAG", treats Flask as only partially matching "FastAPI or similar", and

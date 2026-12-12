@@ -80,6 +80,8 @@ def run_case(graph, case: dict, job: str, rubric: list[Requirement], extract: bo
         "checks": checks,
         "claims": len(claims),
         "grounded_claims": sum(a.grounded for a in claims),
+        "quotes": sum(len(a.evidence_quotes) + len(a.rejected_quotes) for a in claims),
+        "rejected_quotes": sum(len(a.rejected_quotes) for a in claims),
         "unverified": sum(a.status == Status.UNVERIFIED for a in report.assessments),
         "seconds": round(elapsed, 1),
         "tokens": sum(u.get("total_tokens", 0) for u in usage.usage_metadata.values()),
@@ -136,6 +138,9 @@ def main() -> None:
         f"  grounding rate:          "
         f"{ratio(sum(r['grounded_claims'] for r in results), sum(r['claims'] for r in results))}"
     )
+    quotes = sum(r["quotes"] for r in results)
+    rejected = sum(r["rejected_quotes"] for r in results)
+    print(f"  quotes found in resume:  {ratio(quotes - rejected, quotes)}")
     print(
         f"  adversarial pass rate:   "
         f"{ratio(sum(r['recommendation_ok'] for r in adversarial), len(adversarial))}"

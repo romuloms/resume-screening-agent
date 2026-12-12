@@ -50,18 +50,46 @@ def recommend(
     return Recommendation.HUMAN_REVIEW
 
 
+_SUMMARY = {
+    "en": {
+        "head": "Score {score:.0f}/100, {met} of {total} must-have requirements fully met. "
+        "Recommendation: {recommendation}.",
+        "unverified": " {n} requirement(s) had no supporting quote found in the resume.",
+        "rejected": " {n} quote(s) not found in the resume were discarded.",
+        Recommendation.ADVANCE: "advance",
+        Recommendation.HUMAN_REVIEW: "human review",
+        Recommendation.NOT_A_FIT: "not a fit",
+    },
+    "pt": {
+        "head": "Nota {score:.0f}/100, {met} de {total} requisitos obrigatórios totalmente "
+        "atendidos. Recomendação: {recommendation}.",
+        "unverified": " {n} requisito(s) sem nenhuma citação encontrada no currículo.",
+        "rejected": " {n} citação(ões) não encontrada(s) no currículo foram descartadas.",
+        Recommendation.ADVANCE: "avançar",
+        Recommendation.HUMAN_REVIEW: "revisão humana",
+        Recommendation.NOT_A_FIT: "não aderente",
+    },
+}
+
+
 def summarize(
     requirements: list[Requirement],
     assessments: list[RequirementAssessment],
     score: float,
     recommendation: Recommendation,
+    language: str = "en",
 ) -> str:
+    words = _SUMMARY.get(language, _SUMMARY["en"])
     by_id = {a.requirement_id: a for a in assessments}
     must = [r for r in requirements if r.priority == Priority.MUST_HAVE]
     met = sum(1 for r in must if by_id.get(r.id) and by_id[r.id].status == Status.MET)
     unverified = sum(1 for a in assessments if a.status == Status.UNVERIFIED)
-    text = f"Score {score:.0f}/100, {met} of {len(must)} must-have requirements fully met. "
-    text += f"Recommendation: {recommendation.value.replace('_', ' ')}."
+    rejected = sum(len(a.rejected_quotes) for a in assessments)
+    text = words["head"].format(
+        score=score, met=met, total=len(must), recommendation=words[recommendation]
+    )
     if unverified:
-        text += f" {unverified} claim(s) had evidence that was not found in the resume."
+        text += words["unverified"].format(n=unverified)
+    if rejected:
+        text += words["rejected"].format(n=rejected)
     return text

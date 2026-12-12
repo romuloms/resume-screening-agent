@@ -32,14 +32,38 @@ def test_unsupported_claim_becomes_unverified(sample_resume):
     assert go.status == Status.MISSING and go.grounded is None
 
 
-def test_every_quote_must_be_grounded(sample_resume):
+def test_invented_quote_is_dropped_without_cancelling_real_ones(sample_resume):
     claim = RequirementAssessment(
         requirement_id="years",
         status=Status.MET,
         evidence_quotes=["Senior Backend Engineer, Acme Corp", "Backend Engineer, Kubernetes Inc"],
         reasoning="x",
     )
-    assert verify_assessments([claim], sample_resume)[0].status == Status.UNVERIFIED
+    result = verify_assessments([claim], sample_resume)[0]
+    assert result.status == Status.MET and result.grounded is True
+    assert result.evidence_quotes == ["Senior Backend Engineer, Acme Corp"]
+    assert result.rejected_quotes == ["Backend Engineer, Kubernetes Inc"]
+
+
+def test_claim_with_only_invented_quotes_is_unverified(sample_resume):
+    claim = RequirementAssessment(
+        requirement_id="k8s",
+        status=Status.PARTIAL,
+        evidence_quotes=["Ran Kubernetes clusters", "Certified Kubernetes Administrator"],
+        reasoning="x",
+    )
+    result = verify_assessments([claim], sample_resume)[0]
+    assert result.status == Status.UNVERIFIED and result.grounded is False
+    assert result.evidence_quotes == [] and len(result.rejected_quotes) == 2
+
+
+def test_rewritten_skills_line_is_rejected():
+    # Real case: the model reordered a skills line and invented its label.
+    resume = "LLM: OpenAI • LangChain • Tool Calling • RAG • LLM Evaluation • Prompt Engineering"
+    assert quote_is_grounded("Tool Calling • RAG • LLM Evaluation • Prompt Engineering", resume)
+    assert not quote_is_grounded(
+        "Skills: Tool Calling • RAG • Prompt Engineering • LLM Evaluation", resume
+    )
 
 
 def test_quotes_from_separate_lines_are_grounded_one_by_one(sample_resume):
