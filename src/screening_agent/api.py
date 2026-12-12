@@ -27,6 +27,12 @@ from screening_agent.redaction import redact_contact_info
 from screening_agent.schemas import Requirement, ScreeningReport
 
 logger = logging.getLogger("screening_agent")
+# Uvicorn configures only its own loggers; without a handler, INFO from ours is dropped.
+# Only this logger, so libraries (httpx...) stay at their default WARNING.
+logger.setLevel(logging.INFO)
+_handler = logging.StreamHandler()
+_handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s - %(message)s"))
+logger.addHandler(_handler)
 
 app = FastAPI(
     title="Resume Screening Agent",
