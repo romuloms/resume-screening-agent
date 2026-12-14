@@ -60,6 +60,10 @@ For each assessment:
 - evidence_quotes: short spans (max 25 words each) copied EXACTLY as written in the resume,
   one per resume line. Do not paraphrase, fix typos or join lines. For experience across
   several jobs, quote each job line separately. Empty list when missing.
+  Each quote must, read on its own, show THIS requirement. Do not add the sentence next to a
+  good quote for context, and do not reuse a quote that only supports another requirement.
+  One strong quote is better than four weak ones: the limit is a maximum, not a target.
+  Exception: for years of experience, the job lines are the evidence together; quote each one.
 - reasoning: one or two sentences.
 - follow_up_question: one interview question when the status is partial or missing.
 - Write reasoning and follow_up_question in the output language given at the end of the

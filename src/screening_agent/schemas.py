@@ -41,8 +41,9 @@ class LLMAssessment(BaseModel):
     evidence_quotes: list[str] = Field(
         default_factory=list,
         max_length=4,
-        description="Up to 4 short spans (max 25 words each) copied verbatim from the resume. "
-        "Use one quote per resume line. Empty when the requirement is missing.",
+        description="Up to 4 short spans (max 25 words each) copied verbatim from the resume, "
+        "each one showing this requirement on its own. Use one quote per resume line. "
+        "Empty when the requirement is missing.",
     )
     reasoning: str = Field(description="One or two sentences explaining the status.")
     follow_up_question: str | None = Field(

@@ -67,6 +67,13 @@ valid quotes into `unverified`, forcing human review. Dropping only the bad quot
 guarantee (invented text is never evidence) without punishing the real evidence next to it,
 and `rejected_quotes` keeps the model's mistake visible for auditing.
 
+The check proves a quote exists, not that it is relevant. On a real resume the model padded
+"generative AI tools" with the next summary sentence ("Experience with Python, TypeScript
+and C#"), 3 runs out of 3: the schema allowed 4 quotes and it treated that as a target.
+The prompt now asks for quotes that show the requirement on their own (the limit is a
+maximum), with one exception: job lines prove years of experience only together. Relevance
+stays a model judgment; checking it in code would need another LLM call.
+
 ## 6. Prompt injection: layered mitigations
 
 1. The resume is wrapped in `<resume>` tags, and both prompts say its content is data.
