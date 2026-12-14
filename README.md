@@ -1,4 +1,4 @@
-# Resume Screening Agent
+<h1 align="center">Resume Screening Agent</h1>
 
 An LLM agent that screens a resume against a job description and returns a structured,
 auditable report: one verdict per requirement, a verbatim quote from the resume as
@@ -223,8 +223,7 @@ file handling (broken, encrypted, scanned and oversized files).
 - The cache keeps reports and file names on disk. File names often carry the
   candidate's name: clean `cache/` when a hiring process ends.
 - Six cases are enough to catch regressions while developing, not to measure accuracy with
-  confidence. Next: more cases, several runs per case and LangSmith tracing.
+  confidence. Next: more cases, several runs per case.
 - PDF text extraction loses the layout: in two-column resumes, dates can end up far from
   their job titles. Scanned PDFs (images) are rejected, since reading them needs OCR.
-- Next features: Bedrock Guardrails as an input filter, and ranking several
-  candidates for the same job.
+- Next features: Bedrock Guardrails as an input filter.
