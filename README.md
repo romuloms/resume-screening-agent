@@ -31,7 +31,7 @@ flowchart LR
 | Extract requirements | LLM | Turns free-text job posts into a must-have / nice-to-have rubric. Skipped when the caller sends its own rubric. |
 | Gather evidence | LLM agent loop | The model decides what to look for and calls tools; the loop has a hard cap on rounds. |
 | Tools | code | `search_resume` (BM25 over resume bullets, returns verbatim text), `related_skills` (skill equivalences, e.g. S3 → AWS), `calculate_experience` (date math with overlapping jobs). |
-| Assess | LLM | One status per requirement (`met` / `partial` / `missing`) with a quote, reasoning and a follow-up interview question. |
+| Assess | LLM | One status per requirement (`met` / `partial` / `missing`) with a quote, reasoning and an interview question (also for `met`, to prepare for or check the claim). |
 | Verify and score | code | Quotes not found in the resume are discarded (kept in `rejected_quotes`); an item with no real quote left becomes `unverified`. Score and recommendation come from explicit, tested rules. |
 
 Key design choices are explained in [docs/architecture.md](docs/architecture.md).

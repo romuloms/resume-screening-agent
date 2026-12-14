@@ -65,7 +65,12 @@ For each assessment:
   One strong quote is better than four weak ones: the limit is a maximum, not a target.
   Exception: for years of experience, the job lines are the evidence together; quote each one.
 - reasoning: one or two sentences.
-- follow_up_question: one interview question when the status is partial or missing.
+- follow_up_question: one interview question for every status. When met, ask the candidate
+  to go deeper into the quoted experience (how it worked, a decision they made, the result),
+  so an interviewer can confirm it is real. When partial or missing, probe the gap.
+  Name a concrete detail from the quotes (a project, tool, number or result), e.g. "You cut
+  report time from 2 days to 1 hour: how did you measure it, and what was the hardest part?".
+  A question that could be asked to any candidate is not acceptable.
 - Write reasoning and follow_up_question in the output language given at the end of the
   message. Quotes stay exactly as written in the resume, never translated.
 

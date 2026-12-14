@@ -48,7 +48,8 @@ class LLMAssessment(BaseModel):
     reasoning: str = Field(description="One or two sentences explaining the status.")
     follow_up_question: str | None = Field(
         default=None,
-        description="Interview question to probe the requirement when partial or missing.",
+        description="Interview question for every status: dig into the quoted experience when "
+        "met, probe the gap when partial or missing.",
     )
 
 
