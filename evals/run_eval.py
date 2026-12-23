@@ -44,6 +44,8 @@ def load_cases(only: str | None) -> list[dict]:
 
 
 def run_case(graph, case: dict, job: str, rubric: list[Requirement], extract: bool) -> dict:
+    if "requirements" in case:  # this case checks something the shared rubric does not cover
+        rubric = [Requirement(**r) for r in case["requirements"]]
     state = {"job_description": job, "resume_text": case["resume"]}
     if not extract:
         state["requirements"] = rubric

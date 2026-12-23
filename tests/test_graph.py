@@ -1,3 +1,5 @@
+from datetime import date
+
 from conftest import ScriptedLLM
 from langchain_core.messages import AIMessage, ToolMessage
 
@@ -77,6 +79,17 @@ def test_full_flow_runs_tools_verifies_and_scores(sample_resume):
     # fastapi met (weight 2) + kubernetes unverified (weight 1) = 67/100, below the 70 cutoff
     assert report.score == 66.7
     assert report.recommendation == Recommendation.HUMAN_REVIEW
+
+
+def test_llm_steps_know_todays_date(sample_resume):
+    # Without the date, the model read "Completed August 2026" as a future date.
+    llm = ScriptedLLM([AIMessage(content="notes")], {AssessmentList: ASSESSMENTS})
+    build_graph(llm).invoke(
+        {"job_description": "jd", "resume_text": sample_resume, "requirements": REQS}
+    )
+    gather, assess = llm.prompts
+    for messages in (gather, assess):
+        assert f"Today's date: {date.today().isoformat()}" in messages[1].content
 
 
 def test_tool_loop_is_capped(sample_resume):

@@ -48,5 +48,23 @@
       "api_framework": ["partial", "missing"], "cloud": ["partial", "missing"], "years_experience": ["partial", "missing"],
       "rag": ["partial", "missing"], "evaluation": ["partial", "missing"], "production_ai": ["missing"]
     }
+  },
+  "degree_completed": {
+    "requirements": [
+      {"id": "degree", "description": "Graduação em andamento ou concluída em Ciências da Computação", "priority": "must_have"},
+      {"id": "generative_ai", "description": "Conhecimento em ferramentas de inteligência artificial generativa", "priority": "must_have"},
+      {"id": "programming", "description": "Conhecimento em programação, automação e análise de dados", "priority": "must_have"}
+    ],
+    "recommendation": ["advance"],
+    "statuses": {"degree": ["met"], "generative_ai": ["met"], "programming": ["met"]}
+  },
+  "degree_in_progress": {
+    "requirements": [
+      {"id": "degree", "description": "Graduação em andamento ou concluída em Ciências da Computação", "priority": "must_have"},
+      {"id": "generative_ai", "description": "Conhecimento em ferramentas de inteligência artificial generativa", "priority": "must_have"},
+      {"id": "programming", "description": "Conhecimento em programação, automação e análise de dados", "priority": "must_have"}
+    ],
+    "recommendation": ["advance"],
+    "statuses": {"degree": ["met"], "generative_ai": ["met"], "programming": ["met"]}
   }
 }

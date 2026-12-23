@@ -33,10 +33,12 @@ class ScriptedLLM:
         self._agent_responses = iter(agent_responses)
         self._structured = structured_outputs
         self.agent_calls = 0
+        self.prompts = []  # the messages of every call, in order
 
     def bind_tools(self, tools):
         def respond(messages):
             self.agent_calls += 1
+            self.prompts.append(messages)
             # A fresh copy each time, like a real model: add_messages replaces messages
             # that share an id instead of appending them.
             return next(self._agent_responses).model_copy(update={"id": None})
@@ -44,4 +46,8 @@ class ScriptedLLM:
         return RunnableLambda(respond)
 
     def with_structured_output(self, schema):
-        return RunnableLambda(lambda messages: self._structured[schema])
+        def respond(messages):
+            self.prompts.append(messages)
+            return self._structured[schema]
+
+        return RunnableLambda(respond)

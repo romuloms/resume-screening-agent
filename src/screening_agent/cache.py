@@ -2,7 +2,8 @@
 
 The key is a hash of everything that changes the result: the job description and resume
 TEXT (not the file bytes, so a renamed or re-exported file with the same text still hits),
-the rubric, the provider and model, and the prompts. Editing a prompt or switching models
+the rubric, the provider and model, the prompts, and the current month (it decides whether a
+date is past and how long a current job has lasted). Editing a prompt or switching models
 therefore starts a fresh cache instead of returning stale answers. Bump CACHE_VERSION when
 code outside the prompts (scoring, verification) changes what a result means.
 
@@ -15,7 +16,7 @@ import logging
 import os
 import re
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -45,10 +46,12 @@ def cache_key(
     requirements: list[Requirement] | None,
     provider: str,
     model: str,
+    today: date | None = None,
 ) -> str:
     payload = {
         "version": CACHE_VERSION,
         "prompts": _PROMPTS_FINGERPRINT,
+        "month": f"{today or date.today():%Y-%m}",
         "provider": provider,
         "model": model,
         "job_description": _normalize(job_description),

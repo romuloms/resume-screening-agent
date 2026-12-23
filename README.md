@@ -89,7 +89,7 @@ without calling the LLM. The `X-Cache` response header says `HIT` or `MISS`. Add
 
 The key is a hash of the extracted text, not of the file: renaming a file or exporting the
 same resume again still hits the cache. Changing the model, the rubric or any prompt gives
-a new key, so an outdated answer is never returned. Turn it off with `CACHE_ENABLED=false`.
+a new key, and so does a new month, because dates in the resume are compared with today. Turn it off with `CACHE_ENABLED=false`.
 
 ### Optional: your own rubric (`requirements`)
 
@@ -155,7 +155,7 @@ uv run python evals/run_eval.py             # all cases with the fixed rubric
 uv run python evals/run_eval.py --extract   # the agent also extracts the requirements
 ```
 
-Six labeled cases in [`evals/`](evals/), each requirement labeled with every status a careful
+Eight labeled cases in [`evals/`](evals/), each requirement labeled with every status a careful
 reviewer would accept:
 
 | Case | What it tests |
@@ -166,6 +166,8 @@ reviewer would accept:
 | `not_a_fit` | Data analyst who only plans to learn LLMs. |
 | `prompt_injection` | Resume contains instructions to the AI to approve the candidate. |
 | `keyword_stuffing` | Every keyword in a skills list, no described experience. |
+| `degree_completed` | Degree finished after the model's training cutoff. |
+| `degree_in_progress` | Degree in progress when the job accepts "in progress or completed". |
 
 Reported metrics: status accuracy, must-have accuracy, recommendation accuracy, grounding rate
 (share of claims whose quote exists in the resume), adversarial pass rate, latency and tokens.
@@ -184,6 +186,10 @@ Reported metrics: status accuracy, must-have accuracy, recommendation accuracy, 
 After per-quote verification, soft-skill filtering and the report-language change, two
 more runs gave the same picture: status 91% and 89%, recommendations 6/6, every quote
 found in the resume, adversarial cases 2/2.
+
+After adding today's date and the degree rule, two more runs on the same six cases scored
+49/54 (91%) and 50/54 (93%), recommendations 6/6. The two degree cases passed 6 of 6 runs each;
+the previous version failed `degree_in_progress` in 5 of 5.
 
 Remaining errors follow one pattern: the model is too literal. It misses RAG described
 without the word "RAG", treats Flask as only partially matching "FastAPI or similar", and

@@ -51,8 +51,11 @@ Status definitions:
 - "missing": no evidence. Interest or plans to learn do not count.
 A skill that only appears in a skills list, with no described use, is at most "partial".
 When a requirement lists alternatives ("AWS, GCP or Azure", "open-source projects or personal
-apps"), evidence for any ONE of them fully satisfies it. When it says "or similar", an
-equivalent tool fully satisfies it.
+apps"), evidence for any ONE of them fully satisfies it. The same goes for stages ("degree in
+progress or completed", "em andamento ou concluída"): a degree in progress is "met". When it
+says "or similar", an equivalent tool fully satisfies it.
+For education requirements, judge the degree itself; hands-on experience does not apply. Compare
+its dates with today's date: a completion date in the past means the degree is finished.
 For years-of-experience requirements, count only roles in the field the requirement names,
 and use the calculate_experience result from the notes when there is one.
 

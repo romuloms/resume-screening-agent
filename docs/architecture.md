@@ -36,6 +36,11 @@ fields; code then builds the `RequirementAssessment` the API returns. Reasons:
   every provider.
 - Both structured calls retry once if the output does not validate.
 
+Both LLM steps receive today's date. Without it, the model assumed a "today" near its training
+cutoff and read "Completed August 2026" as a future date in 3 of 6 runs, so a finished degree
+came back as `partial`. The grounding check could not catch it: the quote was real, the
+interpretation was wrong.
+
 ## 4. Full resume in context, plus a search tool
 
 A resume fits easily in the context window, so the assess step reads all of it: no
@@ -143,7 +148,8 @@ different answer. `cache.py` stores each report as a JSON file and returns it on
 identical request.
 
 - The key hashes what changes the result: the extracted text of both documents (whitespace
-  normalized), the rubric, provider, model, the prompts and a manual `CACHE_VERSION`. Hashing
+  normalized), the rubric, provider, model, the prompts, the current month (it decides whether
+  a date is past) and a manual `CACHE_VERSION`. Hashing
   the prompts means editing one invalidates old results automatically; `CACHE_VERSION` covers
   code changes such as scoring rules.
 - The key uses the text, not the file bytes: the same resume renamed or exported again still

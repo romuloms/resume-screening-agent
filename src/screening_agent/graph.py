@@ -9,6 +9,7 @@ Code steps: redact, verify_and_score. Anything that must be exact or auditable i
 """
 
 import json
+from datetime import date
 from typing import Annotated, TypedDict
 
 from langchain_core.language_models import BaseChatModel
@@ -48,6 +49,12 @@ class ScreeningState(TypedDict):
 
 def _requirements_json(requirements: list[Requirement]) -> str:
     return json.dumps([r.model_dump(mode="json") for r in requirements], indent=2)
+
+
+def _today() -> str:
+    # Without it the model assumes a "today" near its training cutoff and reads recent past
+    # dates ("Completed August 2026") as the future.
+    return f"Today's date: {date.today().isoformat()}"
 
 
 def _evidence_notes(messages: list[AnyMessage]) -> str:
@@ -97,6 +104,7 @@ def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
             else [
                 SystemMessage(prompts.GATHER_EVIDENCE),
                 HumanMessage(
+                    f"{_today()}\n\n"
                     f"Requirements:\n{_requirements_json(state['requirements'])}\n\n"
                     f"<resume>\n{state['resume_text']}\n</resume>"
                 ),
@@ -119,6 +127,7 @@ def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
             [
                 SystemMessage(prompts.ASSESS),
                 HumanMessage(
+                    f"{_today()}\n\n"
                     f"Requirements:\n{_requirements_json(state['requirements'])}\n\n"
                     f"<resume>\n{state['resume_text']}\n</resume>\n\n"
                     f"Evidence notes:\n{_evidence_notes(state.get('messages', []))}\n\n"

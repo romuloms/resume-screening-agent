@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 from screening_agent.cache import ScreeningCache, cache_key
 from screening_agent.schemas import Priority, Recommendation, Requirement, ScreeningReport
@@ -52,6 +53,12 @@ def test_anything_that_changes_the_result_changes_the_key():
     assert base != _key(requirements=RUBRIC)
     assert base != _key(model="gpt-4.1")
     assert base != _key(provider="bedrock")
+
+
+def test_results_expire_when_the_month_changes():
+    august = _key(today=date(2026, 8, 1))
+    assert august == _key(today=date(2026, 8, 31))
+    assert august != _key(today=date(2026, 9, 1))
 
 
 def test_round_trip(tmp_path):
