@@ -21,6 +21,7 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 
 from screening_agent import prompts
+from screening_agent.errors import INVALID_OUTPUT_ERRORS
 from screening_agent.language import LANGUAGE_NAMES, Language, detect_language
 from screening_agent.redaction import redact_contact_info
 from screening_agent.schemas import (
@@ -98,9 +99,16 @@ def _evidence_notes(state: ScreeningState) -> str:
 
 
 def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
-    extractor = llm.with_structured_output(RequirementList).with_retry(stop_after_attempt=2)
+    # Only invalid output is retried here: the provider SDKs already retry transient errors, and
+    # repeating them multiplied the requests (6 for a single spend limit error).
+    retry = {
+        "retry_if_exception_type": INVALID_OUTPUT_ERRORS,
+        "wait_exponential_jitter": False,
+        "stop_after_attempt": 2,
+    }
+    extractor = llm.with_structured_output(RequirementList).with_retry(**retry)
     agent = llm.bind_tools(ALL_TOOLS)
-    assessor = llm.with_structured_output(AssessmentList).with_retry(stop_after_attempt=2)
+    assessor = llm.with_structured_output(AssessmentList).with_retry(**retry)
 
     def redact(state: ScreeningState) -> dict:
         text, count = redact_contact_info(state["resume_text"])

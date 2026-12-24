@@ -13,7 +13,12 @@ from screening_agent.config import Settings
 def get_chat_model(settings: Settings) -> BaseChatModel:
     if settings.llm_provider == "openai":
         # Reads OPENAI_API_KEY from the environment.
-        return init_chat_model(settings.llm_model, model_provider="openai", temperature=0)
+        return init_chat_model(
+            settings.llm_model,
+            model_provider="openai",
+            temperature=0,
+            timeout=60,  # the SDK default is 10 minutes; Bedrock's client already uses 60 s
+        )
 
     if settings.llm_provider == "bedrock":
         # Uses the Bedrock Converse API, which gives the same request/response shape

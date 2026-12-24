@@ -6,9 +6,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from langfuse.langchain import CallbackHandler
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
@@ -20,6 +21,13 @@ from screening_agent.documents import (
     DocumentError,
     decode_text_file,
     extract_text_from_pdf,
+)
+from screening_agent.errors import (
+    INVALID_OUTPUT,
+    MISCONFIGURED,
+    UNEXPECTED,
+    ScreeningError,
+    classify_failure,
 )
 from screening_agent.graph import build_graph
 from screening_agent.llm import get_chat_model
@@ -43,6 +51,28 @@ app = FastAPI(
 _RUBRIC = TypeAdapter(list[Requirement])
 
 
+class ErrorResponse(BaseModel):
+    detail: str
+    code: str = Field(description="Stable identifier of the failure, for clients to act on.")
+
+
+# Shown in /docs.
+_FAILURES = {
+    500: {"model": ErrorResponse, "description": "The AI provider is not configured correctly."},
+    502: {"model": ErrorResponse, "description": "Invalid model output, or unexpected failure."},
+    503: {"model": ErrorResponse, "description": "Provider out of quota, limited or down."},
+    504: {"model": ErrorResponse, "description": "The AI provider timed out."},
+}
+
+
+@app.exception_handler(ScreeningError)
+async def _screening_error(_: Request, exc: ScreeningError) -> JSONResponse:
+    failure = exc.failure
+    headers = {"Retry-After": str(failure.retry_after)} if failure.retry_after else None
+    body = ErrorResponse(detail=failure.detail, code=failure.code)
+    return JSONResponse(body.model_dump(), status_code=failure.status, headers=headers)
+
+
 class ScreeningRequest(BaseModel):
     # Size limits bound cost and reduce the room for prompt-stuffing attacks.
     job_description: str = Field(min_length=50, max_length=20_000)
@@ -57,7 +87,12 @@ class ScreeningRequest(BaseModel):
 @lru_cache
 def get_graph():
     settings = get_settings()
-    return build_graph(get_chat_model(settings), max_tool_rounds=settings.max_tool_rounds)
+    try:
+        llm = get_chat_model(settings)
+    except Exception as exc:  # each provider raises its own type for a missing key or region
+        logger.error("Could not create the model client: %s", exc)
+        raise ScreeningError(MISCONFIGURED) from exc
+    return build_graph(llm, max_tool_rounds=settings.max_tool_rounds)
 
 
 @lru_cache
@@ -139,11 +174,14 @@ async def _run_screening(request: ScreeningRequest, graph) -> ScreeningReport:
     try:
         result = await graph.ainvoke(state, config={"callbacks": get_callbacks()})
     except Exception as exc:
-        # Provider errors (auth, throttling, invalid output after retries) end up here.
-        logger.exception("Screening failed")
-        raise HTTPException(
-            status_code=502, detail="The screening could not be completed."
-        ) from exc
+        failure = classify_failure(exc)
+        if failure is None:  # maybe a bug of ours: keep the traceback
+            logger.exception("Screening failed")
+            raise ScreeningError(UNEXPECTED) from exc
+        # The provider message says what to fix. Invalid output may quote the resume: only its type.
+        reason = type(exc).__name__ if failure is INVALID_OUTPUT else exc
+        logger.error("Screening failed: %s (%s)", failure.code, reason)
+        raise ScreeningError(failure) from exc
 
     report: ScreeningReport = result["report"]
     logger.info(
@@ -172,7 +210,7 @@ def health() -> dict:
     return {"status": "ok", "provider": settings.llm_provider, "model": settings.llm_model}
 
 
-@app.post("/screenings", response_model=ScreeningReport)
+@app.post("/screenings", response_model=ScreeningReport, responses=_FAILURES)
 async def create_screening(
     request: ScreeningRequest,
     graph: GraphDep,
@@ -187,7 +225,7 @@ async def create_screening(
     )
 
 
-@app.post("/screenings/files", response_model=ScreeningReport)
+@app.post("/screenings/files", response_model=ScreeningReport, responses=_FAILURES)
 async def create_screening_from_files(
     graph: GraphDep,
     cache: CacheDep,

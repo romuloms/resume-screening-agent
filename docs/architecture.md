@@ -45,7 +45,7 @@ fields; code then builds the `RequirementAssessment` the API returns. Reasons:
 - The notes are passed as plain text, not raw messages. That keeps the request valid even
   when the loop is cut off by the round cap with unanswered tool calls, and works the same on
   every provider.
-- Both structured calls retry once if the output does not validate.
+- Both structured calls retry once if the output does not validate, and only then (see 15).
 
 Both LLM steps receive today's date. Without it, the model assumed a "today" near its training
 cutoff and read "Completed August 2026" as a future date in 3 of 6 runs, so a finished degree
@@ -199,3 +199,22 @@ tool call becomes one span of the same trace, with no change to the graph itself
 - What still leaves the machine: the redacted resume, the job description and the model
   outputs. Names are not redacted (see 7). For real candidate data, self-host Langfuse or
   keep tracing off.
+
+## 15. Provider failures
+
+Every failure used to be the same 502 plus an 80-line traceback, so an exhausted spend limit
+looked like a bug. `errors.py` now classifies the exception, and the API returns a `code`.
+
+- A spend limit and a rate limit are both HTTP 429, but only the second one passes with time.
+  They are told apart by the provider's error code, and only temporary failures carry
+  `Retry-After`. Both are a 503 here: a 429 would blame the client for our account's limit.
+- Retries live in one place. The provider SDK already retries transient errors; the graph's own
+  retry repeated all of them, so one spend limit error cost 6 requests. The graph now retries
+  only output that does not validate.
+- The provider's message goes to the log, where it says what to fix, and not to the client,
+  because it carries account ids. Known failures take one line; the traceback is kept for
+  unknown ones, which may be bugs. Invalid output is logged by type only: it may quote the resume.
+- Calls time out after 60 s. The OpenAI SDK default is 10 minutes.
+- LangChain gives OpenAI errors provider-neutral classes. Bedrock errors are mapped from their
+  AWS codes; that mapping is tested with built exceptions, not against the real service.
+- The eval stops at a provider failure and still saves the cases that already ran.

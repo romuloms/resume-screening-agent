@@ -117,6 +117,17 @@ as a file with `-F requirements=@evals/rubric.json`, or as the `requirements` fi
 | PDF with a password, more than 10 pages, or no text layer (a scanned image) | 422 |
 | Rubric that is not valid JSON or does not match the schema | 422 |
 
+When the screening itself fails, the body has a message and a stable `code`:
+
+| `code` | Meaning | Response |
+|---|---|---|
+| `provider_quota_exceeded` | No credit left or spend limit reached: trying again will not help | 503 |
+| `provider_rate_limited`, `provider_unavailable` | Temporary: try again after `Retry-After` seconds | 503 |
+| `provider_timeout` | The provider took too long | 504 |
+| `provider_misconfigured` | Missing or invalid credentials, no permission, unknown model | 500 |
+| `invalid_model_output` | The model answered in an invalid format twice | 502 |
+| `screening_failed` | Anything else; the log has the traceback | 502 |
+
 Interactive API docs: http://localhost:8000/docs
 
 ## Optional: tracing with Langfuse
@@ -226,8 +237,9 @@ uv run ruff check .
 ```
 
 The tests cover the deterministic parts (redaction, search, date math, grounding, scoring),
-the full graph with real tools and a scripted model, the loop cap, the API contract and
-file handling (broken, encrypted, scanned and oversized files).
+the full graph with real tools and a scripted model, the loop cap, the API contract, file
+handling (broken, encrypted, scanned and oversized files) and provider failures, produced by the
+real OpenAI client against a local server.
 
 ## Limitations and next steps
 

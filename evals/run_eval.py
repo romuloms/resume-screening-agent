@@ -22,6 +22,7 @@ from pathlib import Path
 from langchain_core.callbacks import get_usage_metadata_callback
 
 from screening_agent.config import get_settings
+from screening_agent.errors import classify_failure
 from screening_agent.graph import build_graph
 from screening_agent.llm import get_chat_model
 from screening_agent.schemas import Priority, Requirement, Status
@@ -113,8 +114,19 @@ def main() -> None:
         f"{'unverif.':>10}{'turns':>7}{'sec':>7}{'tokens':>8}"
     )
     results = []
-    for case in load_cases(args.case):
-        r = run_case(graph, case, job, rubric, args.extract)
+    cases = load_cases(args.case)
+    stopped = None
+    for case in cases:
+        try:
+            r = run_case(graph, case, job, rubric, args.extract)
+        except Exception as exc:
+            failure = classify_failure(exc)
+            if failure is None:
+                raise
+            # Stop, but report and save the cases that already ran: they were paid for.
+            stopped = f"INCOMPLETE: {len(results)} of {len(cases)} cases. {failure.detail}"
+            print(f"{case['name']:<18}{failure.code}")
+            break
         results.append(r)
         labels = ratio(sum(c["ok"] for c in r["checks"]), len(r["checks"])).split(" ")[0]
         print(
@@ -125,6 +137,9 @@ def main() -> None:
         for c in r["checks"]:
             if not c["ok"]:
                 print(f"    ✗ {c['id']}: expected {'/'.join(c['expected'])}, got {c['got']}")
+
+    if not results:
+        sys.exit(stopped)
 
     checks = [c for r in results for c in r["checks"]]
     must = [c for c in checks if c["must_have"]]
@@ -153,8 +168,15 @@ def main() -> None:
     out_dir = EVAL_DIR / "results"
     out_dir.mkdir(exist_ok=True)
     out = out_dir / f"{datetime.now():%Y%m%d-%H%M%S}-{settings.llm_provider}.json"
-    out.write_text(json.dumps({"model": settings.llm_model, "results": results}, indent=2))
+    out.write_text(
+        json.dumps(
+            {"model": settings.llm_model, "incomplete": bool(stopped), "results": results},
+            indent=2,
+        )
+    )
     print(f"\nDetails saved to {out.relative_to(EVAL_DIR.parent)}")
+    if stopped:
+        sys.exit(stopped)
 
 
 if __name__ == "__main__":
