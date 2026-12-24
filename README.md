@@ -21,6 +21,8 @@ flowchart LR
     C --> D[gather evidence<br/><i>LLM + tools</i>]
     D -- tool calls --> T[tools<br/>search_resume<br/>related_skills<br/>calculate_experience]
     T --> D
+    D -- requirement not searched --> R[remind once<br/><i>plain code</i>]
+    R --> D
     D -- done or round cap --> E[assess<br/><i>LLM, structured output</i>]
     E --> F[verify quotes and score<br/><i>plain code</i>]
 ```
@@ -29,8 +31,8 @@ flowchart LR
 |---|---|---|
 | Redact | code | Email, phone and profile URLs never reach the LLM provider. |
 | Extract requirements | LLM | Turns free-text job posts into a must-have / nice-to-have rubric. Skipped when the caller sends its own rubric. |
-| Gather evidence | LLM agent loop | The model decides what to look for and calls tools; the loop has a hard cap on rounds. |
-| Tools | code | `search_resume` (BM25 over resume bullets, returns verbatim text), `related_skills` (skill equivalences, e.g. S3 → AWS), `calculate_experience` (date math with overlapping jobs). |
+| Gather evidence | LLM agent loop | The model decides what to look for and calls tools; the loop has a hard cap on rounds. Code checks that every requirement was searched and sends the agent back once if not. |
+| Tools | code | `search_resume` (BM25 over resume bullets, returns verbatim text; falls back to related skills when nothing matches), `related_skills` (skill equivalences, e.g. S3 → AWS), `calculate_experience` (date math with overlapping jobs). |
 | Assess | LLM | One status per requirement (`met` / `partial` / `missing`) with a quote, reasoning and an interview question (also for `met`, to prepare for or check the claim). |
 | Verify and score | code | Quotes not found in the resume are discarded (kept in `rejected_quotes`); an item with no real quote left becomes `unverified`. Score and recommendation come from explicit, tested rules. |
 
@@ -191,10 +193,16 @@ After adding today's date and the degree rule, two more runs on the same six cas
 49/54 (91%) and 50/54 (93%), recommendations 6/6. The two degree cases passed 6 of 6 runs each;
 the previous version failed `degree_in_progress` in 5 of 5.
 
-Remaining errors follow one pattern: the model is too literal. It misses RAG described
-without the word "RAG", treats Flask as only partially matching "FastAPI or similar", and
-sometimes counts non-engineering roles as engineering experience. All of them are on the
-cautious side, and none changed a recommendation.
+Searching related skills automatically fixed most misses of RAG described without the word
+"RAG" (`synonyms`): from 0 of 17 runs to 30 of 34. In the misses that were traced, the agent
+never searched for RAG at all. The graph now sends it back in that case; this last change is
+covered by tests with a scripted model and has not been measured with a real one yet.
+
+Remaining errors: the model is sometimes too literal (Flask as only a partial match for "FastAPI
+or similar", "used daily by 800 employees" not read as production) and sometimes too lenient
+(it counts non-engineering roles as engineering experience). In 1 of 26 runs it also accepted a
+bare skills list as evidence and `keyword_stuffing` got `advance`; code now caps such claims at
+`partial` (`only_in_skills_list` in the report), and the next 20 runs were all correct.
 
 **What the first run taught.** The first run scored 81% status accuracy and 4/6
 recommendations. Reading the traces showed two design flaws, not prompt wording:

@@ -7,6 +7,7 @@ LLM step, so it works even if the model was manipulated by text inside the resum
 import re
 from difflib import SequenceMatcher
 
+from screening_agent.resume_index import without_skills_section
 from screening_agent.schemas import RequirementAssessment, Status
 
 _TRANSLATE = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-"})
@@ -49,7 +50,11 @@ def verify_assessments(
 
     A rejected quote never counts as evidence, but it does not cancel the real quotes next
     to it: a claim only becomes UNVERIFIED when none of its quotes is in the resume.
+
+    A claim whose only evidence is the skills list is capped at PARTIAL. The prompt says so
+    too, but the model sometimes ignores it, and that lets keyword stuffing through.
     """
+    described = without_skills_section(resume)
     verified = []
     for item in assessments:
         if item.status in (Status.MET, Status.PARTIAL):
@@ -57,12 +62,15 @@ def verify_assessments(
             for quote in item.evidence_quotes:
                 (kept if quote_is_grounded(quote, resume) else rejected).append(quote)
             grounded = bool(kept)
+            only_listed = grounded and not any(quote_is_grounded(q, described) for q in kept)
+            status = Status.PARTIAL if only_listed else item.status
             item = item.model_copy(
                 update={
                     "evidence_quotes": kept,
                     "rejected_quotes": rejected,
                     "grounded": grounded,
-                    "status": item.status if grounded else Status.UNVERIFIED,
+                    "only_in_skills_list": only_listed,
+                    "status": status if grounded else Status.UNVERIFIED,
                 }
             )
         verified.append(item)

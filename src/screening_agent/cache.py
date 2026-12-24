@@ -26,12 +26,17 @@ from screening_agent.schemas import Requirement, ScreeningReport
 
 logger = logging.getLogger("screening_agent")
 
-CACHE_VERSION = "1"
+CACHE_VERSION = "3"
 _KEY_LENGTH = 16  # hex characters kept in the file name; collisions are negligible
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
 _PROMPTS_FINGERPRINT = hashlib.sha256(
-    (prompts.EXTRACT_REQUIREMENTS + prompts.GATHER_EVIDENCE + prompts.ASSESS).encode()
+    (
+        prompts.EXTRACT_REQUIREMENTS
+        + prompts.GATHER_EVIDENCE
+        + prompts.REMIND_UNSEARCHED
+        + prompts.ASSESS
+    ).encode()
 ).hexdigest()
 
 

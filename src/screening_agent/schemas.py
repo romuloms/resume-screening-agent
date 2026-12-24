@@ -75,6 +75,11 @@ class RequirementAssessment(BaseModel):
         description="Set by code: quotes the model cited that are not in the resume. They are "
         "never used as evidence and are kept here for auditing.",
     )
+    only_in_skills_list: bool = Field(
+        default=False,
+        description="Set by code: every quote comes from a skills list, with no described use, "
+        "so the status is at most partial whatever the reasoning says.",
+    )
 
 
 class ScreeningReport(BaseModel):

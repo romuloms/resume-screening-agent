@@ -1,11 +1,13 @@
 """The screening workflow as a LangGraph state graph.
 
     START -> redact -> [extract_requirements] -> gather_evidence <-> tools
-                                                      |
+                                                      |     ^
+                                                      |     +--> remind (once, if a requirement
+                                                      |          was never searched)
                                                     assess -> verify_and_score -> END
 
 LLM steps: extract_requirements, gather_evidence (tool-calling loop), assess.
-Code steps: redact, verify_and_score. Anything that must be exact or auditable is code.
+Code steps: redact, remind, verify_and_score. Anything that must be exact or auditable is code.
 """
 
 import json
@@ -43,12 +45,25 @@ class ScreeningState(TypedDict):
     language: Language  # report language, taken from the job description
     messages: Annotated[list[AnyMessage], add_messages]  # appended, not replaced
     agent_turns: int
+    reminded: bool  # the agent was already told which requirements it did not search
     assessments: list[RequirementAssessment]
     report: ScreeningReport
 
 
-def _requirements_json(requirements: list[Requirement]) -> str:
-    return json.dumps([r.model_dump(mode="json") for r in requirements], indent=2)
+def _requirements_json(requirements: list[Requirement], *, priority: bool = True) -> str:
+    exclude = None if priority else {"priority"}
+    return json.dumps([r.model_dump(mode="json", exclude=exclude) for r in requirements], indent=2)
+
+
+def _unsearched(state: ScreeningState) -> list[str]:
+    """Ids of the requirements that no tool call was made for."""
+    searched = {
+        call["args"].get("requirement_id")
+        for msg in state.get("messages", [])
+        if isinstance(msg, AIMessage)
+        for call in msg.tool_calls
+    }
+    return [r.id for r in state["requirements"] if r.id not in searched]
 
 
 def _today() -> str:
@@ -57,18 +72,28 @@ def _today() -> str:
     return f"Today's date: {date.today().isoformat()}"
 
 
-def _evidence_notes(messages: list[AnyMessage]) -> str:
+def _evidence_notes(state: ScreeningState) -> str:
     """Flatten the tool-calling transcript into plain text for the assess step.
 
     Passing text instead of raw messages keeps the assess call provider-agnostic and
     valid even if the loop stopped with unanswered tool calls.
     """
+    messages = state.get("messages", [])
+    # Notes written before a reminder say "not found" about things nobody searched for.
+    last_request = max(
+        (i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=0
+    )
     lines = []
-    for msg in messages:
+    for i, msg in enumerate(messages):
         if isinstance(msg, ToolMessage):
             lines.append(f"[tool {msg.name}] {msg.content}")
-        elif isinstance(msg, AIMessage) and msg.content:
+        elif isinstance(msg, AIMessage) and msg.content and i > last_request:
             lines.append(f"[analyst notes] {msg.text}")
+    if unsearched := _unsearched(state):
+        lines.append(
+            f"[system] Never searched: {', '.join(unsearched)}. Ignore any note that says there "
+            "is no evidence for them and check the resume itself."
+        )
     return "\n".join(lines) or "(no evidence gathered)"
 
 
@@ -105,8 +130,9 @@ def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
                 SystemMessage(prompts.GATHER_EVIDENCE),
                 HumanMessage(
                     f"{_today()}\n\n"
-                    f"Requirements:\n{_requirements_json(state['requirements'])}\n\n"
-                    f"<resume>\n{state['resume_text']}\n</resume>"
+                    # No priority here: the model skipped nice-to-haves at the end of the list.
+                    f"Requirements:\n{_requirements_json(state['requirements'], priority=False)}"
+                    f"\n\n<resume>\n{state['resume_text']}\n</resume>"
                 ),
             ]
         )
@@ -118,9 +144,20 @@ def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
         last = state["messages"][-1]
         wants_tools = isinstance(last, AIMessage) and bool(last.tool_calls)
         # Hard cap on loop iterations: cost and latency stay bounded even if the model loops.
-        if wants_tools and state.get("agent_turns", 0) <= max_tool_rounds:
-            return "tools"
+        turns = state.get("agent_turns", 0)
+        if wants_tools:
+            return "tools" if turns <= max_tool_rounds else "assess"
+        # Remind only while there is still a round left to run the searches.
+        if _unsearched(state) and not state.get("reminded") and turns < max_tool_rounds:
+            return "remind"
         return "assess"
+
+    def remind(state: ScreeningState) -> dict:
+        ids = ", ".join(_unsearched(state))
+        return {
+            "messages": [HumanMessage(prompts.REMIND_UNSEARCHED.format(ids=ids))],
+            "reminded": True,
+        }
 
     def assess(state: ScreeningState) -> dict:
         result = assessor.invoke(
@@ -130,7 +167,7 @@ def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
                     f"{_today()}\n\n"
                     f"Requirements:\n{_requirements_json(state['requirements'])}\n\n"
                     f"<resume>\n{state['resume_text']}\n</resume>\n\n"
-                    f"Evidence notes:\n{_evidence_notes(state.get('messages', []))}\n\n"
+                    f"Evidence notes:\n{_evidence_notes(state)}\n\n"
                     f"Output language: {LANGUAGE_NAMES[state.get('language', 'en')]}"
                 ),
             ]
@@ -167,6 +204,7 @@ def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
     graph.add_node("extract_requirements", extract_requirements)
     graph.add_node("gather_evidence", gather_evidence)
     graph.add_node("tools", ToolNode(ALL_TOOLS))
+    graph.add_node("remind", remind)
     graph.add_node("assess", assess)
     graph.add_node("verify_and_score", verify_and_score)
 
@@ -178,8 +216,9 @@ def build_graph(llm: BaseChatModel, max_tool_rounds: int = 6):
         ["gather_evidence", "extract_requirements"],
     )
     graph.add_edge("extract_requirements", "gather_evidence")
-    graph.add_conditional_edges("gather_evidence", route_after_agent, ["tools", "assess"])
+    graph.add_conditional_edges("gather_evidence", route_after_agent, ["tools", "remind", "assess"])
     graph.add_edge("tools", "gather_evidence")
+    graph.add_edge("remind", "gather_evidence")
     graph.add_edge("assess", "verify_and_score")
     graph.add_edge("verify_and_score", END)
     return graph.compile()

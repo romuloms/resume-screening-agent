@@ -19,6 +19,16 @@ def tokenize(text: str) -> list[str]:
     return [t.strip(".").lower() for t in _TOKEN.findall(text) if t.strip(".")]
 
 
+def normalize(text: str) -> str:
+    """Lowercase words separated by single spaces, so phrases compare without punctuation."""
+    return " ".join(tokenize(text))
+
+
+def contains_phrase(text: str, phrase: str) -> bool:
+    """Whole-word match; both arguments must be normalized."""
+    return f" {phrase} " in f" {text} "
+
+
 @dataclass(frozen=True)
 class Chunk:
     section: str
@@ -34,6 +44,47 @@ def _is_heading(line: str) -> bool:
     letters = [c for c in stripped if c.isalpha()]
     short = len(stripped.split()) <= 5
     return short and (line.strip().endswith(":") or (letters and stripped.isupper()))
+
+
+_SKILLS_HEADINGS = {
+    normalize(h)
+    for h in (
+        "skills, technical skills, core skills, key skills, hard skills, skills and tools, "
+        "technologies, tech stack, competências, competências técnicas, habilidades, "
+        "habilidades técnicas, conhecimentos, conhecimentos técnicos, tecnologias"
+    ).split(", ")
+}
+# Title Case headings look like any other line, so the ones that can follow a skills section
+# are listed. Without them, the section would swallow the experience below it.
+_OTHER_HEADINGS = {
+    normalize(h)
+    for h in (
+        "experience, work experience, professional experience, employment, education, projects, "
+        "personal projects, certifications, languages, summary, interests, awards, publications, "
+        "experiência, experiência profissional, formação, formação acadêmica, educação, projetos, "
+        "certificações, idiomas, resumo, resumo profissional, interesses"
+    ).split(", ")
+}
+# "English (fluent)" in a skills list is how resumes state a language, not an empty claim.
+_SPOKEN_LANGUAGE = re.compile(
+    r"\b(english|spanish|portuguese|french|german|ingl[eê]s|espanhol|portugu[eê]s|franc[eê]s|"
+    r"alem[aã]o)\b",
+    re.IGNORECASE,
+)
+
+
+def without_skills_section(resume: str) -> str:
+    """The resume minus its skills lists: what is left describes something the person did."""
+    kept, in_skills = [], False
+    for line in resume.splitlines():
+        label = normalize(line.partition(":")[0])  # "Skills: Python, SQL" on a single line
+        if label in _SKILLS_HEADINGS:
+            in_skills = True
+        elif normalize(line) in _OTHER_HEADINGS or _is_heading(line):
+            in_skills = False
+        if not in_skills or _SPOKEN_LANGUAGE.search(line):
+            kept.append(line)
+    return "\n".join(kept)
 
 
 def split_into_chunks(resume: str) -> list[Chunk]:
@@ -87,3 +138,13 @@ class ResumeIndex:
         scored = [(self._score(terms, doc), i) for i, doc in enumerate(self._docs)]
         ranked = sorted((s for s in scored if s[0] > 0), reverse=True)
         return [self.chunks[i] for _, i in ranked[:top_k]]
+
+    def find_phrases(self, phrases: list[str], top_k: int = 3) -> list[Chunk]:
+        """Chunks that contain the most of these phrases. Unlike search, words must appear
+        together: "vector database" does not match a line that only says "database"."""
+        wanted = [normalize(p) for p in phrases]
+        scored = [
+            (sum(contains_phrase(normalize(c.text), p) for p in wanted), c) for c in self.chunks
+        ]
+        ranked = sorted((s for s in scored if s[0]), key=lambda s: s[0], reverse=True)
+        return [c for _, c in ranked[:top_k]]

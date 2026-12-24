@@ -1,6 +1,8 @@
 """Small skill taxonomy so the agent can search for synonyms and concrete evidence
 (e.g. a resume that says "Amazon S3" has AWS experience, even without the word "AWS")."""
 
+from screening_agent.resume_index import contains_phrase, normalize
+
 RELATED_SKILLS: dict[str, list[str]] = {
     "aws": [
         "amazon web services",
@@ -64,16 +66,30 @@ RELATED_SKILLS: dict[str, list[str]] = {
 }
 
 
+_TERMS = {
+    normalize(t): t for parent, children in RELATED_SKILLS.items() for t in (parent, *children)
+}
+
+
+def _related_to(term: str) -> set[str]:
+    if term in RELATED_SKILLS:
+        return set(RELATED_SKILLS[term])
+    # Reverse lookup: "s3" -> "aws", plus the siblings under that parent.
+    parents = [parent for parent, children in RELATED_SKILLS.items() if term in children]
+    return {*parents, *(c for p in parents for c in RELATED_SKILLS[p])}
+
+
+def known_skills(text: str) -> set[str]:
+    """Skills of the taxonomy named in the text."""
+    text = normalize(text)
+    found = [t for t in _TERMS if contains_phrase(text, t)]
+    # Keep the longest match: "azure openai" is one skill, not "azure" plus "openai".
+    found = [t for t in found if not any(t != o and contains_phrase(o, t) for o in found)]
+    return {_TERMS[t] for t in found}
+
+
 def related_skills(skill: str) -> list[str]:
-    key = skill.strip().lower()
-    if key in RELATED_SKILLS:
-        return RELATED_SKILLS[key]
-    words = key.replace(",", " ").split()
-    if len(words) > 1:
-        # Models often pass several skills at once ("AWS GCP Azure"): merge each lookup.
-        return sorted({r for word in words for r in related_skills(word)} - set(words))
-    # Reverse lookup: "s3" -> ["aws"], plus the siblings under that parent.
-    parents = [parent for parent, children in RELATED_SKILLS.items() if key in children]
-    return sorted(
-        {p for p in parents} | {c for p in parents for c in RELATED_SKILLS[p] if c != key}
-    )
+    """Related terms for every known skill named in the text, which can be a whole phrase:
+    models pass "AWS GCP Azure" or "retrieval-augmented generation (RAG)" as one skill."""
+    names = known_skills(skill)
+    return sorted({r for name in names for r in _related_to(name)} - names)

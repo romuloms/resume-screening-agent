@@ -10,6 +10,17 @@ graph is explicit (LangGraph `StateGraph`) and the agent loop lives inside one n
 This keeps the parts that must always happen (redaction, verification, scoring) out of the
 model's hands. A fully autonomous agent could skip them.
 
+The agent chooses how to search, not whether to. In 9 of 84 runs it stopped after the must-haves
+and never searched some of the nice-to-haves at the end of the list, then noted "not found". It
+happened only with both conditions: 0 of 84 with the nice-to-haves first, 0 of 84 with every
+requirement marked must-have. Two changes follow from that:
+
+- The search step no longer sees the priority. It does not need it, and `assess` and the scoring
+  still do.
+- Every tool call that looks for evidence carries a `requirement_id`. If a requirement has none
+  when the agent finishes, the `remind` node sends it back once, and the notes written before
+  that are dropped. Whatever is still unsearched is reported to `assess` as "never searched".
+
 ## 2. LLM for judgment, code for anything exact
 
 | Done by the LLM | Done by code |
@@ -56,6 +67,12 @@ The trade-off showed up in the first eval run: a search for "AWS" missed a resum
 says "Amazon Web Services", and the verdict trusted that miss. Because the full resume is
 in context, the fix was to treat search results as hints, never as proof of absence.
 
+Prompt wording was not enough. For RAG described without the word, the agent skipped
+`related_skills`, noted "no evidence found", and the assess step repeated it in every run, even
+with the resume in view. So `search_resume` now looks up related terms itself when nothing
+matches. It does so only when the query names nothing but known skills: for "evaluate LLM model
+quality", lines about LLMs were being accepted as evidence of evaluation.
+
 ## 5. Grounding check against hallucinated evidence
 
 Every `met` or `partial` verdict must carry at least one quote, one per resume line.
@@ -78,6 +95,12 @@ and C#"), 3 runs out of 3: the schema allowed 4 quotes and it treated that as a 
 The prompt now asks for quotes that show the requirement on their own (the limit is a
 maximum), with one exception: job lines prove years of experience only together. Relevance
 stays a model judgment; checking it in code would need another LLM call.
+
+The same step caps a claim at `partial` when every quote comes from the skills section. The
+prompt already said so, but the model ignored it in 1 of 26 keyword-stuffing runs, enough to
+advance the candidate. The check looks for the quote in the resume without that section, found by
+its heading (English or Portuguese), so a list under an unusual heading is not caught. Spoken
+languages are exempt: "English (fluent)" in a list is a normal way to state it.
 
 ## 6. Prompt injection: layered mitigations
 

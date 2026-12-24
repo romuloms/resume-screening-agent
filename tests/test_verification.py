@@ -74,3 +74,36 @@ def test_quotes_from_separate_lines_are_grounded_one_by_one(sample_resume):
         reasoning="x",
     )
     assert verify_assessments([claim], sample_resume)[0].grounded is True
+
+
+LISTED = "SKILLS\nPython, LangGraph, AWS\nEnglish (fluent)\n\nEXPERIENCE\n- Built APIs in Python.\n"
+
+
+def _verify_met(resume, *quotes):
+    claim = RequirementAssessment(
+        requirement_id="x", status=Status.MET, evidence_quotes=list(quotes), reasoning="x"
+    )
+    return verify_assessments([claim], resume)[0]
+
+
+def test_skills_list_alone_is_at_most_partial():
+    for resume in (
+        LISTED,
+        LISTED.replace("SKILLS", "Skills").replace("EXPERIENCE", "Experience"),
+        LISTED.replace("SKILLS\n", "Skills: "),
+        LISTED.replace("SKILLS", "COMPETÊNCIAS").replace("EXPERIENCE", "EXPERIÊNCIA PROFISSIONAL"),
+    ):
+        result = _verify_met(resume, "Python, LangGraph, AWS")
+        assert result.status == Status.PARTIAL and result.only_in_skills_list
+
+
+def test_described_use_next_to_the_list_keeps_met():
+    for quotes in (["Python, LangGraph, AWS", "Built APIs in Python."], ["Python"]):
+        result = _verify_met(LISTED, *quotes)
+        assert result.status == Status.MET and not result.only_in_skills_list
+    title_case = LISTED.replace("SKILLS", "Skills").replace("EXPERIENCE", "Experience")
+    assert _verify_met(title_case, "Built APIs in Python.").status == Status.MET
+
+
+def test_spoken_language_in_the_skills_list_keeps_met():
+    assert _verify_met(LISTED, "English (fluent)").status == Status.MET
