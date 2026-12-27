@@ -26,7 +26,7 @@ from screening_agent.schemas import Requirement, ScreeningReport
 
 logger = logging.getLogger("screening_agent")
 
-CACHE_VERSION = "3"
+CACHE_VERSION = "4"
 _KEY_LENGTH = 16  # hex characters kept in the file name; collisions are negligible
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
